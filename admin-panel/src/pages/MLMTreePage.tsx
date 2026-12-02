@@ -59,7 +59,7 @@ export const MLMTreePage: React.FC = () => {
   );
 
   return (
-    <div className="space-y-5 animate-in fade-in duration-200">
+    <div className="space-y-5 animate-in fade-in duration-200 min-w-0 max-w-full">
       <InviteLinkCard />
       {/* Sleek Page Header Toolbar */}
       <div className="bg-white p-5 rounded-2xl border border-[#0B4F3C]/10 shadow-xs flex flex-wrap items-center justify-between gap-4">

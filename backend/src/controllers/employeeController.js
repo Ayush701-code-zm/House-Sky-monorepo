@@ -68,7 +68,7 @@ exports.getEmployees = async (req, res, next) => {
 
 exports.createEmployee = async (req, res, next) => {
   try {
-    const { fullName, email, phone, password, role, parentId, legNumber, joiningDate, currentRank } = req.body;
+    const { fullName, email, phone, password, role, parentId, legNumber, joiningDate } = req.body;
 
     const isAdmin = req.user && ['ADMIN', 'DIRECTOR'].includes(req.user.role);
     const loggedInEmployee = req.user ? await Employee.findOne({ userId: req.user._id }) : null;
@@ -118,7 +118,9 @@ exports.createEmployee = async (req, res, next) => {
     });
 
     // Admins may pick the starting rank in the onboarding form; agents cannot.
-    const initialRank = isAdmin && Employee.RANKS.includes(currentRank) ? currentRank : 'Advisor';
+    // Business Promotion Plan: every member starts as Advisor; higher ranks are
+    // earned through sales via evaluateAndUpgradeRank, never assigned at signup.
+    const initialRank = 'Advisor';
     const parsedLeg = parseInt(legNumber, 10);
 
     let employee;

@@ -43,8 +43,10 @@ html, body {
   -moz-osx-font-smoothing: grayscale;
 }
 
-/* next/font variables live on <html>; alias legacy Inter token used by form CSS */
+/* Google Fonts loaded via <link> in layout; keep tokens for Tailwind utilities */
 html {
+  --font-dm-sans: 'DM Sans', system-ui, sans-serif;
+  --font-playfair: 'Playfair Display', Georgia, serif;
   --font-inter: var(--font-dm-sans);
 }
 

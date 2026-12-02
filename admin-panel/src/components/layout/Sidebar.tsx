@@ -25,7 +25,8 @@ import {
   ClipboardCheck,
   Image as ImageIcon,
   Flame,
-  PackageSearch
+  PackageSearch,
+  Wallet
 } from 'lucide-react';
 
 const ALL_ROLES = ['ADMIN', 'DIRECTOR', 'MANAGER', 'EMPLOYEE', 'AGENT'];
@@ -84,6 +85,7 @@ const navSections: NavSection[] = [
       { name: 'My KYC', path: '/kyc', icon: ShieldCheck, allowedRoles: AGENT_EMPLOYEE_MANAGER },
       { name: 'KYC Approvals', path: '/kyc-review', icon: ClipboardCheck, allowedRoles: ADMIN_DIRECTOR_MANAGER },
       { name: 'Commissions Ledger', path: '/commissions', icon: DollarSign, allowedRoles: ADMIN_DIRECTOR_MANAGER },
+      { name: 'Agent Top-Up', path: '/agent-topup', icon: Wallet, allowedRoles: ADMIN_DIRECTOR_MANAGER },
       { name: 'Payout Requests', path: '/payouts', icon: CreditCard, allowedRoles: ALL_ROLES },
       { name: 'Financial Reports', path: '/reports', icon: FileBarChart, allowedRoles: ADMIN_DIRECTOR },
     ]

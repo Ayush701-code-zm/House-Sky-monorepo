@@ -103,6 +103,8 @@ async function processDifferentialCommission(transactionId) {
 
   const createdCommissions = [];
   let previousMaxRate = 0;
+  // Core Member royalty is paid once per sale, to the nearest Core Member above the seller.
+  let royaltyPaid = false;
   let currentEmp = await Employee.findById(sellerEmployee._id);
   let depth = 0;
   const visited = new Set(); // guard against parentId cycles
@@ -117,7 +119,8 @@ async function processDifferentialCommission(transactionId) {
 
     const empRankRate = await getEmployeeEffectiveRate(currentEmp, plot.projectId);
     const differentialRate = Math.max(0, empRankRate - previousMaxRate);
-    const turnoverRate = await getTurnoverRate(currentEmp, plot.projectId);
+    const turnoverRate = royaltyPaid ? 0 : await getTurnoverRate(currentEmp, plot.projectId);
+    if (turnoverRate > 0) royaltyPaid = true;
     const gapAmount = differentialRate > 0 ? roundMoney((transaction.amount * differentialRate) / 100) : 0;
     const turnoverAmount = turnoverRate > 0 ? roundMoney((transaction.amount * turnoverRate) / 100) : 0;
 

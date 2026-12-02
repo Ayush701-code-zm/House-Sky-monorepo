@@ -269,7 +269,6 @@ exports.createBooking = async (req, res, next) => {
     if (!me) return res.status(403).json({ message: 'Only an agent profile can submit a booking.' });
     const body = req.body || {};
     if (!body.termsAccepted) return res.status(400).json({ message: 'Accept the booking terms before submitting.' });
-    if (!body.customerName || !body.mobile) return res.status(400).json({ message: 'Customer name and mobile number are required.' });
     if (!body.plotId || !body.projectId) return res.status(400).json({ message: 'Choose a project and a plot.' });
 
     const plot = await Plot.findById(body.plotId);
@@ -311,7 +310,7 @@ exports.createBooking = async (req, res, next) => {
       bookingDate: body.bookingDate ? new Date(body.bookingDate) : new Date(),
       gender: body.gender || '',
       passportPhotoUrl: body.passportPhotoUrl || '',
-      customerName: body.customerName,
+      customerName: String(body.customerName || '').trim(),
       fatherOrHusbandName: body.fatherOrHusbandName || '',
       presentAddress: body.presentAddress || '',
       city: body.city || '',
@@ -320,7 +319,7 @@ exports.createBooking = async (req, res, next) => {
       permanentAddress: body.permanentAddress || '',
       dateOfBirth: body.dateOfBirth ? new Date(body.dateOfBirth) : undefined,
       age: body.age || '',
-      mobile: body.mobile,
+      mobile: body.mobile || '',
       phone: body.phone || '',
       email: body.email || '',
       education: body.education || '',
@@ -357,7 +356,7 @@ exports.createBooking = async (req, res, next) => {
     const project = await Project.findById(plot.projectId).select('name');
     notifyAdmins({
       title: 'New plot booking',
-      message: `${body.customerName} — plot ${plot.plotNo}${project ? ` in ${project.name}` : ''}. Waiting for verification.`,
+      message: `${String(body.customerName || '').trim() || 'New booking'} — plot ${plot.plotNo}${project ? ` in ${project.name}` : ''}. Waiting for verification.`,
       category: 'BOOKING',
       meta: { bookingId: booking._id, plotId: plot._id }
     });

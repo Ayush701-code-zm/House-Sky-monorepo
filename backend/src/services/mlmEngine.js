@@ -232,9 +232,8 @@ async function evaluateAndUpgradeRank(employeeId) {
   }
 
   const effectiveRule = RANK_RULES.find((r) => r.rank === employee.currentRank);
-  const commissionRate = isRankQualified(employee.currentRank, metrics)
-    ? (effectiveRule ? effectiveRule.commissionPercent : 0)
-    : 0;
+  const qualified = isRankQualified(employee.currentRank, { ...metrics, salesDirectorCount });
+  const commissionRate = qualified && effectiveRule ? effectiveRule.commissionPercent : 0;
 
   return {
     employeeId: employee._id,
@@ -242,7 +241,7 @@ async function evaluateAndUpgradeRank(employeeId) {
     previousRank,
     upgraded: employee.currentRank !== previousRank,
     newRank: employee.currentRank,
-    qualified: isRankQualified(employee.currentRank, metrics),
+    qualified,
     commissionRate,
     metrics
   };

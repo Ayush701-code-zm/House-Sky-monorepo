@@ -1,7 +1,6 @@
 import React, { useState } from 'react';
 import { X, UserPlus, GitMerge } from 'lucide-react';
 import api from '../../services/api';
-import { RANKS } from '../../types';
 import { useToast } from '../../context/ToastContext';
 import { DraftNotice } from '../common/DraftNotice';
 import { clearDraft } from '../../utils/formDraft';
@@ -15,7 +14,6 @@ const EMPLOYEE_DEFAULTS = {
   email: '',
   phone: '',
   role: 'AGENT',
-  currentRank: 'Advisor',
   parentId: '',
   legNumber: 1,
 };
@@ -38,11 +36,10 @@ const AddEmployeeModalBody: React.FC<AddEmployeeModalProps> = ({ onClose, onSucc
   const [phone, setPhone] = useState(initial.phone);
   const [password, setPassword] = useState('Password123!');
   const [role, setRole] = useState(initial.role);
-  const [currentRank, setCurrentRank] = useState(initial.currentRank);
   const [parentId, setParentId] = useState(initial.parentId || lockedSponsor);
   const [legNumber, setLegNumber] = useState<number>(initial.legNumber);
   const clearEmployeeDraft = usePersistDraft(EMPLOYEE_DRAFT_KEY, {
-    fullName, email, phone, role, currentRank, parentId, legNumber,
+    fullName, email, phone, role, parentId, legNumber,
   }, EMPLOYEE_DEFAULTS);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
@@ -58,7 +55,6 @@ const AddEmployeeModalBody: React.FC<AddEmployeeModalProps> = ({ onClose, onSucc
         phone,
         password,
         role,
-        currentRank,
         parentId: parentId || null,
         legNumber
       });
@@ -143,7 +139,7 @@ const AddEmployeeModalBody: React.FC<AddEmployeeModalProps> = ({ onClose, onSucc
           </div>
           {role === 'AGENT' && (
             <p className="text-xs font-semibold text-[#0B4F3C] bg-emerald-50 border border-emerald-200 rounded-xl px-3 py-2">
-              Rule: 1 email can make up to 5 IDs, and 1 mobile can make up to 5 IDs. Email and mobile can be different. If several IDs share a contact, sign in with the member ID.
+              Rule: email and mobile can be shared across unlimited agent IDs. Staff logins still cannot reuse those contacts. If several IDs share a contact, sign in with the member ID.
             </p>
           )}
 
@@ -174,16 +170,9 @@ const AddEmployeeModalBody: React.FC<AddEmployeeModalProps> = ({ onClose, onSucc
                 </select>
               </div>
               <div>
-                <label className="text-[#171A18]/70 font-semibold block mb-1">Initial MLM Rank</label>
-                <select
-                  value={currentRank}
-                  onChange={(e) => setCurrentRank(e.target.value)}
-                  className="w-full bg-white border border-[#0B4F3C]/20 rounded-xl px-3 py-2 text-[#171A18] font-bold focus:outline-none focus:border-[#0B4F3C]"
-                >
-                  {RANKS.map((r) => (
-                    <option key={r} value={r}>{r}</option>
-                  ))}
-                </select>
+                <label className="text-[#171A18]/70 font-semibold block mb-1">Starting rank</label>
+                <p className="w-full bg-white border border-[#0B4F3C]/20 rounded-xl px-3 py-2 text-[#171A18] font-bold">Advisor</p>
+                <p className="text-[10px] text-[#171A18]/50 mt-1">Higher ranks unlock automatically from plot sales.</p>
               </div>
             </div>
 

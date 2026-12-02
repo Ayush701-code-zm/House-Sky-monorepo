@@ -25,6 +25,7 @@ const galleryController = require('../controllers/galleryController');
 const cityController = require('../controllers/cityController');
 const settingController = require('../controllers/settingController');
 const bookingController = require('../controllers/bookingController');
+const agentTopUpController = require('../controllers/agentTopUpController');
 
 const { protect, authorize } = require('../middleware/auth');
 const { rateLimit } = require('../middleware/rateLimit');
@@ -325,6 +326,10 @@ router.put('/inquiries/:id/status', protect, authorize('ADMIN', 'MANAGER', 'DIRE
 router.get('/bulk-buy-inquiries', protect, authorize('ADMIN', 'MANAGER', 'DIRECTOR'), bulkBuyController.getBulkBuyInquiries);
 router.put('/bulk-buy-inquiries/:id/status', protect, authorize('ADMIN', 'MANAGER', 'DIRECTOR'), bulkBuyController.updateBulkBuyStatus);
 
+
+router.get('/agent-topups/lookup', protect, authorize('ADMIN', 'DIRECTOR', 'MANAGER'), agentTopUpController.lookupByCode);
+router.get('/agent-topups', protect, authorize('ADMIN', 'DIRECTOR', 'MANAGER'), agentTopUpController.listTopUps);
+router.post('/agent-topups', protect, authorize('ADMIN', 'DIRECTOR', 'MANAGER'), agentTopUpController.createTopUp);
 
 router.get('/agent/home', protect, bookingController.getHome);
 router.put('/agent/profile', protect, bookingController.updateProfile);

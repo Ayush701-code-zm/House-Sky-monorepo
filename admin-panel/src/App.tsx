@@ -14,6 +14,7 @@ import { ProjectsPage } from './pages/ProjectsPage';
 import { PlotManagementPage } from './pages/PlotManagementPage';
 import { CommissionsPage } from './pages/CommissionsPage';
 import { PayoutsPage } from './pages/PayoutsPage';
+import { AgentTopUpPage } from './pages/AgentTopUpPage';
 import { OCRAnalyzerPage } from './pages/OCRAnalyzerPage';
 import { ReportsPage } from './pages/ReportsPage';
 import { NotificationsPage } from './pages/NotificationsPage';
@@ -114,6 +115,7 @@ export const App: React.FC = () => {
             <Route path="/plot-maps" element={<Navigate to="/plots" replace />} />
             <Route path="/commissions" element={<ProtectedRoute roles={STAFF_ROLES}><CommissionsPage /></ProtectedRoute>} />
             <Route path="/payouts" element={<ProtectedRoute><PayoutsPage /></ProtectedRoute>} />
+            <Route path="/agent-topup" element={<ProtectedRoute roles={STAFF_ROLES}><AgentTopUpPage /></ProtectedRoute>} />
             <Route path="/ocr-analyzer" element={<ProtectedRoute adminOnly><OCRAnalyzerPage /></ProtectedRoute>} />
             <Route path="/ai-knowledge" element={<ProtectedRoute adminOnly><AIKnowledgePage /></ProtectedRoute>} />
             <Route path="/reports" element={<ProtectedRoute adminOnly><ReportsPage /></ProtectedRoute>} />

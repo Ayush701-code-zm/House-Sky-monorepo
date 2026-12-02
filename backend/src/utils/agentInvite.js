@@ -177,12 +177,12 @@ async function findUserByPhone(phone) {
   return User.findOne(filter).select('_id');
 }
 
-const MAX_AGENT_IDS_PER_CONTACT = 5;
+/** Kept for callers; agent IDs per email/mobile are unlimited (staff contacts still blocked). */
+const MAX_AGENT_IDS_PER_CONTACT = Number.POSITIVE_INFINITY;
 
 /**
- * One email may appear on up to five AGENT member IDs, and one mobile may
- * appear on up to five AGENT member IDs. Email and mobile do not have to match
- * as a pair. A staff login on either contact still blocks a new agent ID.
+ * Email and mobile may be shared across any number of AGENT member IDs.
+ * A staff login on either contact still blocks a new agent ID.
  * Returns an error message, or null when another agent ID is allowed.
  */
 async function agentContactSlot(email, phone) {
@@ -197,12 +197,6 @@ async function agentContactSlot(email, phone) {
   const staffOnPhone = byPhone.find((user) => user.role !== 'AGENT');
   if (staffOnPhone) {
     return 'This mobile number already belongs to a staff login. Use a different mobile.';
-  }
-  if (byEmail.length >= MAX_AGENT_IDS_PER_CONTACT) {
-    return `Email ${normalizedEmail} already has ${byEmail.length} member IDs. Limit is ${MAX_AGENT_IDS_PER_CONTACT} per email.`;
-  }
-  if (byPhone.length >= MAX_AGENT_IDS_PER_CONTACT) {
-    return `This mobile number already has ${byPhone.length} member IDs. Limit is ${MAX_AGENT_IDS_PER_CONTACT} per mobile.`;
   }
   return null;
 }

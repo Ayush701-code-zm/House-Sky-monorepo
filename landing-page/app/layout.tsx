@@ -1,5 +1,4 @@
 import type { Metadata } from 'next'
-import { Playfair_Display, DM_Sans } from 'next/font/google'
 import '@/styles/globals.css'
 import { QueryProvider } from '@/components/providers/QueryProvider'
 import { FormValidationScroll } from '@/components/providers/FormValidationScroll'
@@ -9,20 +8,6 @@ import { Footer } from '@/components/layout/Footer'
 import { HouseAndSkyChatbot } from '@/components/real-estate/HouseAndSkyChatbot'
 import { WhatsAppButton } from '@/components/real-estate/WhatsAppButton'
 import { WelcomeModal } from '@/components/real-estate/WelcomeModal'
-
-const playfair = Playfair_Display({
-  subsets: ['latin'],
-  weight: ['400', '500', '600', '700'],
-  variable: '--font-playfair',
-  display: 'swap',
-})
-
-const dmSans = DM_Sans({
-  subsets: ['latin'],
-  weight: ['300', '400', '500', '600', '700'],
-  variable: '--font-dm-sans',
-  display: 'swap',
-})
 
 export const metadata: Metadata = {
   metadataBase: new URL('https://houseandsky.com'),
@@ -57,8 +42,16 @@ export default function RootLayout({
   children: React.ReactNode
 }) {
   return (
-    <html lang="en" className={`scroll-smooth scroll-pt-32 sm:scroll-pt-36 overflow-x-hidden max-w-full ${playfair.variable} ${dmSans.variable}`}>
-      <body className={`${dmSans.className} bg-white text-brand-charcoal font-sans antialiased selection:bg-brand-soft selection:text-brand-green overflow-x-hidden max-w-full w-full`}>
+    <html lang="en" className="scroll-smooth scroll-pt-32 sm:scroll-pt-36 overflow-x-hidden max-w-full">
+      <head>
+        <link rel="preconnect" href="https://fonts.googleapis.com" />
+        <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="anonymous" />
+        <link
+          href="https://fonts.googleapis.com/css2?family=DM+Sans:ital,opsz,wght@0,9..40,300..700;1,9..40,300..700&family=Playfair+Display:wght@400;500;600;700&display=swap"
+          rel="stylesheet"
+        />
+      </head>
+      <body className="bg-white text-brand-charcoal font-sans antialiased selection:bg-brand-soft selection:text-brand-green overflow-x-hidden max-w-full w-full">
         <QueryProvider>
           <ToastProvider>
             <FormValidationScroll />

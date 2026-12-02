@@ -1,10 +1,14 @@
 import type { NextConfig } from 'next'
 
 const nextConfig: NextConfig = {
+  // Node server on EC2 (dynamic /projects/[id] etc.). Standalone keeps the image small.
+  output: 'standalone',
+  trailingSlash: true,
   reactStrictMode: true,
   poweredByHeader: false,
   compress: true,
   images: {
+    unoptimized: true,
     formats: ['image/avif', 'image/webp'],
     remotePatterns: [
       {
@@ -28,19 +32,6 @@ const nextConfig: NextConfig = {
         hostname: 's3.ap-south-1.amazonaws.com',
       },
     ],
-  },
-  async headers() {
-    return [
-      {
-        source: '/(.*)',
-        headers: [
-          {
-            key: 'Referrer-Policy',
-            value: 'strict-origin-when-cross-origin',
-          },
-        ],
-      },
-    ]
   },
 }
 

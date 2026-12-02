@@ -18,7 +18,7 @@ const generateRandomToken = () => {
 // 1. Direct Registration (e.g. from Admin/Agent portal or internal creation)
 exports.register = async (req, res, next) => {
   try {
-    const { email, password, fullName, phone, parentEmployeeId, role, currentRank } = req.body;
+    const { email, password, fullName, phone, parentEmployeeId, role } = req.body;
 
     if (!email || !password) {
       return res.status(400).json({ message: 'Email and password are required' });
@@ -63,7 +63,7 @@ exports.register = async (req, res, next) => {
         userId: user._id,
         employeeCode: await generateEmployeeCode(),
         joiningDate: new Date(),
-        currentRank: currentRank || 'Advisor',
+        currentRank: 'Advisor',
         parentId: parentEmployeeId || null
       });
     } catch (err) {
