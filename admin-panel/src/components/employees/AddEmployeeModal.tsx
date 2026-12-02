@@ -139,7 +139,7 @@ const AddEmployeeModalBody: React.FC<AddEmployeeModalProps> = ({ onClose, onSucc
           </div>
           {role === 'AGENT' && (
             <p className="text-xs font-semibold text-[#0B4F3C] bg-emerald-50 border border-emerald-200 rounded-xl px-3 py-2">
-              Rule: email and mobile can be shared across unlimited agent IDs. Staff logins still cannot reuse those contacts. If several IDs share a contact, sign in with the member ID.
+              Any email or mobile can be used for any number of agent IDs. If several IDs share a contact, sign in with the member ID.
             </p>
           )}
 

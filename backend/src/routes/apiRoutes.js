@@ -330,6 +330,7 @@ router.put('/bulk-buy-inquiries/:id/status', protect, authorize('ADMIN', 'MANAGE
 router.get('/agent-topups/lookup', protect, authorize('ADMIN', 'DIRECTOR', 'MANAGER'), agentTopUpController.lookupByCode);
 router.get('/agent-topups', protect, authorize('ADMIN', 'DIRECTOR', 'MANAGER'), agentTopUpController.listTopUps);
 router.post('/agent-topups', protect, authorize('ADMIN', 'DIRECTOR', 'MANAGER'), agentTopUpController.createTopUp);
+router.post('/agent-topups/:id/notify', protect, authorize('ADMIN', 'DIRECTOR', 'MANAGER'), agentTopUpController.resendNotification);
 
 router.get('/agent/home', protect, bookingController.getHome);
 router.put('/agent/profile', protect, bookingController.updateProfile);

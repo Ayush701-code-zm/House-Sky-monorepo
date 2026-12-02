@@ -3,7 +3,9 @@ import api from '../services/api';
 import { useToast } from '../context/ToastContext';
 import { formatCurrency, formatDate } from '../utils/formatters';
 import { SponsorSearchField, SponsorHit } from '../components/employees/SponsorSearchField';
-import { RefreshCw, Wallet } from 'lucide-react';
+import { RefreshCw, Wallet, Mail, Bell } from 'lucide-react';
+
+type EmailStatus = 'PENDING' | 'SENT' | 'FAILED' | 'NO_EMAIL';
 
 type TopUpRow = {
   _id: string;
@@ -13,6 +15,17 @@ type TopUpRow = {
   createdAt: string;
   employeeId?: { employeeCode?: string; currentRank?: string };
   createdBy?: { fullName?: string };
+  emailStatus?: EmailStatus;
+  emailTo?: string;
+  emailError?: string;
+  inAppNotifiedAt?: string | null;
+};
+
+const EMAIL_BADGE: Record<EmailStatus, { label: string; className: string }> = {
+  SENT: { label: 'Emailed', className: 'bg-emerald-50 text-emerald-700 border-emerald-200' },
+  FAILED: { label: 'Email failed', className: 'bg-red-50 text-red-700 border-red-200' },
+  NO_EMAIL: { label: 'No email on file', className: 'bg-slate-50 text-slate-600 border-slate-200' },
+  PENDING: { label: 'Not notified', className: 'bg-amber-50 text-amber-700 border-amber-200' },
 };
 
 export const AgentTopUpPage: React.FC = () => {
@@ -24,6 +37,23 @@ export const AgentTopUpPage: React.FC = () => {
   const [saving, setSaving] = useState(false);
   const [rows, setRows] = useState<TopUpRow[]>([]);
   const [loadingList, setLoadingList] = useState(true);
+  const [resendingId, setResendingId] = useState<string | null>(null);
+
+  const resend = async (row: TopUpRow) => {
+    setResendingId(row._id);
+    try {
+      const res = await api.post(`/agent-topups/${row._id}/notify`);
+      const updated: TopUpRow = res.data;
+      setRows((prev) => prev.map((r) => (r._id === row._id ? { ...r, ...updated, employeeId: r.employeeId, createdBy: r.createdBy } : r)));
+      if (updated.emailStatus === 'SENT') toast.success(`Email sent to ${updated.emailTo}.`);
+      else if (updated.emailStatus === 'NO_EMAIL') toast.error('This member has no email on file.');
+      else toast.error(updated.emailError || 'Email could not be sent.');
+    } catch (err: any) {
+      toast.error(err?.friendlyMessage || 'Could not resend.');
+    } finally {
+      setResendingId(null);
+    }
+  };
 
   const loadList = async () => {
     setLoadingList(true);
@@ -78,13 +108,21 @@ export const AgentTopUpPage: React.FC = () => {
     }
     setSaving(true);
     try {
-      await api.post('/agent-topups', {
+      const res = await api.post('/agent-topups', {
         employeeId: member.id,
         employeeCode: member.employeeCode,
         amount: value,
         paymentNote: paymentNote.trim(),
       });
-      toast.success(`Top-up of ${formatCurrency(value)} recorded for ${member.fullName}.`);
+      const saved: TopUpRow | undefined = res.data?.topUp;
+      const recorded = `Top-up of ${formatCurrency(value)} recorded for ${member.fullName}.`;
+      if (saved?.emailStatus === 'SENT') {
+        toast.success(`${recorded} Member notified by email and in-app.`);
+      } else if (saved?.emailStatus === 'NO_EMAIL') {
+        toast.success(`${recorded} Notified in-app only (no email on file).`);
+      } else {
+        toast.error(`${recorded} But the email failed: ${saved?.emailError || 'unknown error'}. You can resend it from the list.`);
+      }
       setAmount('');
       setPaymentNote('');
       setEmployeeId('');
@@ -194,19 +232,48 @@ export const AgentTopUpPage: React.FC = () => {
             <p className="text-xs text-[#171A18]/50">No top-ups yet.</p>
           ) : (
             <ul className="divide-y divide-[#0B4F3C]/10 max-h-[28rem] overflow-y-auto">
-              {rows.map((row) => (
-                <li key={row._id} className="py-3 flex items-start justify-between gap-3 text-sm">
-                  <div>
-                    <div className="font-semibold text-[#171A18]">{row.employeeCode}</div>
-                    <div className="text-xs text-[#171A18]/55 mt-0.5">
-                      {formatDate(row.createdAt)}
-                      {row.paymentNote ? ` · ${row.paymentNote}` : ''}
-                      {row.createdBy?.fullName ? ` · by ${row.createdBy.fullName}` : ''}
+              {rows.map((row) => {
+                const status = EMAIL_BADGE[row.emailStatus || 'PENDING'];
+                const canResend = row.emailStatus === 'FAILED' || !row.emailStatus || row.emailStatus === 'PENDING';
+                return (
+                  <li key={row._id} className="py-3 flex items-start justify-between gap-3 text-sm">
+                    <div className="min-w-0">
+                      <div className="font-semibold text-[#171A18]">{row.employeeCode}</div>
+                      <div className="text-xs text-[#171A18]/55 mt-0.5">
+                        {formatDate(row.createdAt)}
+                        {row.paymentNote ? ` · ${row.paymentNote}` : ''}
+                        {row.createdBy?.fullName ? ` · by ${row.createdBy.fullName}` : ''}
+                      </div>
+                      <div className="flex flex-wrap items-center gap-1.5 mt-1.5">
+                        <span
+                          className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full border text-[10px] font-semibold ${status.className}`}
+                          title={row.emailStatus === 'FAILED' ? row.emailError : row.emailTo || undefined}
+                        >
+                          <Mail className="w-3 h-3" />
+                          {status.label}
+                        </span>
+                        {row.inAppNotifiedAt && (
+                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full border text-[10px] font-semibold bg-emerald-50 text-emerald-700 border-emerald-200">
+                            <Bell className="w-3 h-3" />
+                            In-app
+                          </span>
+                        )}
+                        {canResend && (
+                          <button
+                            type="button"
+                            onClick={() => resend(row)}
+                            disabled={resendingId === row._id}
+                            className="text-[10px] font-bold text-[#0B4F3C] underline disabled:opacity-50 cursor-pointer"
+                          >
+                            {resendingId === row._id ? 'Sending…' : 'Resend'}
+                          </button>
+                        )}
+                      </div>
                     </div>
-                  </div>
-                  <div className="font-bold text-[#0B4F3C] whitespace-nowrap">{formatCurrency(row.amount)}</div>
-                </li>
-              ))}
+                    <div className="font-bold text-[#0B4F3C] whitespace-nowrap">{formatCurrency(row.amount)}</div>
+                  </li>
+                );
+              })}
             </ul>
           )}
         </div>

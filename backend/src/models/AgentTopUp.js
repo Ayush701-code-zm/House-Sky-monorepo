@@ -33,6 +33,16 @@ const agentTopUpSchema = new mongoose.Schema(
       ref: 'User',
       required: true,
     },
+    // Member notification delivery. SMS/WhatsApp will get their own fields.
+    emailStatus: {
+      type: String,
+      enum: ['PENDING', 'SENT', 'FAILED', 'NO_EMAIL'],
+      default: 'PENDING',
+    },
+    emailTo: { type: String, default: '' },
+    emailSentAt: { type: Date, default: null },
+    emailError: { type: String, default: '' },
+    inAppNotifiedAt: { type: Date, default: null },
   },
   { timestamps: true }
 );

@@ -1,6 +1,70 @@
 const Employee = require('../models/Employee');
 const AgentTopUp = require('../models/AgentTopUp');
 const { sponsorCodeCandidates } = require('../utils/agentInvite');
+const { sendNotification } = require('../services/notificationService');
+const { sendTopUpEmail } = require('../services/emailService');
+
+const topUpReference = (row) => `TU-${String(row._id).slice(-8).toUpperCase()}`;
+
+const formatAmount = (amount) =>
+  new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', maximumFractionDigits: 2 }).format(amount);
+
+const formatWhen = (date) =>
+  new Intl.DateTimeFormat('en-IN', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'Asia/Kolkata' }).format(date);
+
+/**
+ * Tell the member (in-app + email) that their ID was topped up. Never throws:
+ * a failed email must not undo a recorded top-up. Delivery is saved on the row.
+ */
+async function notifyMember(row, employee, { inApp = true } = {}) {
+  const user = employee.userId || {};
+  const amountText = formatAmount(row.amount);
+  const reference = topUpReference(row);
+  const dateText = formatWhen(row.createdAt || new Date());
+
+  if (inApp && user._id && !row.inAppNotifiedAt) {
+    try {
+      await sendNotification({
+        userId: user._id,
+        title: 'Top-up received',
+        message: `Your ID ${row.employeeCode} has been topped up with ${amountText}. Ref ${reference}.`,
+        category: 'TOPUP',
+        meta: { topUpId: row._id, employeeCode: row.employeeCode, amount: row.amount, reference },
+      });
+      row.inAppNotifiedAt = new Date();
+    } catch (err) {
+      console.error('[TopUp] in-app notification failed:', err.message);
+    }
+  }
+
+  if (!user.email) {
+    row.emailStatus = 'NO_EMAIL';
+    row.emailTo = '';
+    row.emailError = '';
+  } else {
+    row.emailTo = user.email;
+    try {
+      await sendTopUpEmail({
+        toEmail: user.email,
+        fullName: user.fullName,
+        employeeCode: row.employeeCode,
+        amountText,
+        reference,
+        dateText,
+      });
+      row.emailStatus = 'SENT';
+      row.emailSentAt = new Date();
+      row.emailError = '';
+    } catch (err) {
+      row.emailStatus = 'FAILED';
+      row.emailError = String(err.message || 'Email failed').slice(0, 300);
+      console.error('[TopUp] email failed:', row.emailError);
+    }
+  }
+
+  await row.save();
+  return row;
+}
 
 async function findEmployeeByCode(rawCode) {
   const candidates = sponsorCodeCandidates(rawCode);
@@ -55,6 +119,8 @@ exports.createTopUp = async (req, res, next) => {
       createdBy: req.user._id,
     });
 
+    await notifyMember(row, employee);
+
     res.status(201).json({
       topUp: row,
       member: {
@@ -64,6 +130,23 @@ exports.createTopUp = async (req, res, next) => {
         fullName: employee.userId?.fullName || employee.employeeCode,
       },
     });
+  } catch (error) {
+    next(error);
+  }
+};
+
+exports.resendNotification = async (req, res, next) => {
+  try {
+    if (!/^[a-fA-F0-9]{24}$/.test(String(req.params.id))) {
+      return res.status(404).json({ message: 'Top-up not found.' });
+    }
+    const row = await AgentTopUp.findById(req.params.id);
+    if (!row) return res.status(404).json({ message: 'Top-up not found.' });
+    const employee = await Employee.findById(row.employeeId).populate('userId', 'fullName email phone role');
+    if (!employee) return res.status(404).json({ message: 'Member for this top-up no longer exists.' });
+
+    await notifyMember(row, employee);
+    res.json(row);
   } catch (error) {
     next(error);
   }
