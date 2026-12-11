@@ -1,7 +1,7 @@
 const Employee = require('../models/Employee');
 const User = require('../models/User');
 const bcrypt = require('bcryptjs');
-const { calculateEmployeeSalesMetrics, evaluateAndUpgradeRank, getDownlineEmployeeIds } = require('../services/mlmEngine');
+const { calculateEmployeeSalesMetrics, evaluateAndUpgradeRank, getDownlineEmployeeIds, refreshUplineRanks } = require('../services/mlmEngine');
 const { ensureInviteCode, findOrCreateSponsorEmployee, resolveSponsorByInviteCode, resolveSponsorByEmployeeCode, publicSponsorPayload, publicSponsorLookupPayload, generateEmployeeCode, findUserByPhone, agentContactSlot } = require('../utils/agentInvite');
 const { queryString, containsRegex } = require('../utils/queryUtils');
 
@@ -207,13 +207,22 @@ exports.updateEmployee = async (req, res, next) => {
       });
     }
 
+    const previousParentId = employee.parentId ? employee.parentId.toString() : null;
     if (currentRank) employee.currentRank = currentRank;
     if (parentId !== undefined) employee.parentId = parentId || null;
     if (legNumber !== undefined && !Number.isNaN(parseInt(legNumber, 10))) {
       employee.legNumber = Math.max(1, parseInt(legNumber, 10));
     }
 
+    const nextParentId = employee.parentId ? employee.parentId.toString() : null;
+    const parentChanged = previousParentId !== nextParentId;
     await employee.save();
+
+    if (parentChanged) {
+      // Refresh new upline (includes self) and old upline so team totals stay correct.
+      await refreshUplineRanks(employee._id);
+      if (previousParentId) await refreshUplineRanks(previousParentId);
+    }
 
     const updated = await Employee.findById(employee._id)
       .populate('userId', 'fullName email phone role avatar approvalStatus isActive')
@@ -237,10 +246,15 @@ exports.deleteEmployee = async (req, res, next) => {
 
     // Re-attach direct downline to the deleted agent's sponsor so their
     // subtree is not orphaned under a dangling parentId.
-    await Employee.updateMany({ parentId: employee._id }, { parentId: employee.parentId || null });
+    const orphanParentId = employee.parentId || null;
+    await Employee.updateMany({ parentId: employee._id }, { parentId: orphanParentId });
 
     await User.findByIdAndDelete(employee.userId);
     await Employee.findByIdAndDelete(req.params.id);
+
+    if (orphanParentId) {
+      await refreshUplineRanks(orphanParentId);
+    }
 
     res.json({ message: 'Employee deleted successfully' });
   } catch (error) {
@@ -319,8 +333,13 @@ exports.approveAgent = async (req, res, next) => {
     if (downlines.some((id) => id.toString() === parentId.toString())) {
       return res.status(400).json({ message: 'Cannot place an agent under someone in their own downline' });
     }
+    const previousParentId = employee.parentId ? employee.parentId.toString() : null;
     employee.parentId = parentId;
     await employee.save();
+    await refreshUplineRanks(employee._id);
+    if (previousParentId && previousParentId !== parentId.toString()) {
+      await refreshUplineRanks(previousParentId);
+    }
 
     user.approvalStatus = 'APPROVED';
     user.isActive = true;

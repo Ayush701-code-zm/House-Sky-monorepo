@@ -248,6 +248,39 @@ async function evaluateAndUpgradeRank(employeeId) {
 }
 
 /**
+ * Recalculate team metrics for an employee and every ancestor up to root.
+ * Used after sales (via evaluateAndUpgradeRank) and after sponsor moves so
+ * stored teamSalesCount cannot drift on either the old or new upline.
+ */
+async function refreshUplineMetrics(employeeId) {
+  let current = await Employee.findById(employeeId);
+  const touched = [];
+  const visited = new Set();
+  while (current && !visited.has(current._id.toString())) {
+    visited.add(current._id.toString());
+    await calculateEmployeeSalesMetrics(current._id);
+    touched.push(current.employeeCode);
+    current = current.parentId ? await Employee.findById(current.parentId) : null;
+  }
+  return touched;
+}
+
+/**
+ * Metrics + promotion-only rank pass for an employee and their upline.
+ */
+async function refreshUplineRanks(employeeId) {
+  let current = await Employee.findById(employeeId);
+  const results = [];
+  const visited = new Set();
+  while (current && !visited.has(current._id.toString())) {
+    visited.add(current._id.toString());
+    results.push(await evaluateAndUpgradeRank(current._id));
+    current = current.parentId ? await Employee.findById(current.parentId) : null;
+  }
+  return results;
+}
+
+/**
  * Build recursive downline tree for visual rendering.
  * Safely handles rootEmployeeId (ObjectId or fallback).
  */
@@ -318,6 +351,8 @@ module.exports = {
   countSeniorSalesDirectors,
   calculateEmployeeSalesMetrics,
   evaluateAndUpgradeRank,
+  refreshUplineMetrics,
+  refreshUplineRanks,
   getDownlineEmployeeIds,
   getMLMTree
 };
