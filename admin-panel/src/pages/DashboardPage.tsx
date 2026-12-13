@@ -3,6 +3,8 @@ import { useNavigate } from 'react-router-dom';
 import api from '../services/api';
 import { DashboardStats } from '../types';
 import { StatCard } from '../components/dashboard/StatCard';
+import { SalesProofModal, SalesProofScope } from '../components/dashboard/SalesProofModal';
+import { PlotInventoryProofModal, PlotProofStatus } from '../components/dashboard/PlotInventoryProofModal';
 import { RevenueChart } from '../components/dashboard/RevenueChart';
 import { PlotStatusDistribution } from '../components/dashboard/PlotStatusDistribution';
 import { StatsCardSkeleton, ChartSkeleton, TableSkeleton } from '../components/common/Skeleton';
@@ -15,6 +17,8 @@ export const DashboardPage: React.FC = () => {
   const [stats, setStats] = useState<DashboardStats | null>(null);
   const [isLoading, setIsLoading] = useState<boolean>(true);
   const [error, setError] = useState<string | null>(null);
+  const [salesProofScope, setSalesProofScope] = useState<SalesProofScope | null>(null);
+  const [plotProofStatus, setPlotProofStatus] = useState<PlotProofStatus | null>(null);
 
   useEffect(() => {
     fetchDashboardStats();
@@ -68,6 +72,16 @@ export const DashboardPage: React.FC = () => {
   }
 
   const { kpi, charts } = stats;
+  const soldWithoutSale =
+    kpi.soldWithoutSaleRecord ??
+    (kpi.soldWithSaleRecord != null ? Math.max(0, kpi.soldPlots - kpi.soldWithSaleRecord) : 0);
+  const plotSubtitle = [
+    `${formatNumber(kpi.availablePlots)} Available`,
+    `${formatNumber(kpi.bookedPlots)} Booked`,
+    `${formatNumber(kpi.pendingPlots)} Pending`,
+    `${formatNumber(kpi.agreementPlots ?? 0)} Agreement`,
+    `${formatNumber(kpi.soldPlots)} Sold`
+  ].join(' · ');
 
   return (
     <div className="space-y-6 animate-in fade-in duration-300">
@@ -160,29 +174,38 @@ export const DashboardPage: React.FC = () => {
           subtitle="Lifetime Gross Transaction Volume"
           icon={DollarSign}
           color="from-[#0B4F3C] to-[#063B2D]"
-          trend="+18.4% MoM"
+          onClick={() => setSalesProofScope('all')}
         />
         <StatCard
           title="Monthly Revenue"
           value={formatCurrency(kpi.monthlyRevenue, { compact: true })}
-          subtitle="Current Billing Cycle"
+          subtitle={`Last month: ${formatCurrency(kpi.prevMonthRevenue ?? 0, { compact: true })}`}
           icon={TrendingUp}
           color="from-[#0B4F3C] to-[#063B2D]"
-          trend="+12.2% vs target"
+          trend={
+            kpi.revenueMoMPercent == null
+              ? undefined
+              : `${kpi.revenueMoMPercent >= 0 ? '+' : ''}${kpi.revenueMoMPercent}% vs last month`
+          }
+          onClick={() => setSalesProofScope('month')}
         />
         <StatCard
           title="Active MLM Agents"
-          value={formatNumber(kpi.totalEmployees)}
-          subtitle="Across 7 Qualification Tiers"
+          value={formatNumber(kpi.activeAgents ?? kpi.totalEmployees)}
+          subtitle="Approved agents across 8 ranks (admins excluded)"
           icon={Users}
           color="from-[#0B4F3C] to-[#063B2D]"
+          onClick={() => navigate('/mlm-tree?view=list')}
         />
         <StatCard
           title="Total Real Estate Plots"
           value={formatNumber(kpi.totalPlots)}
-          subtitle={`${formatNumber(kpi.availablePlots)} Available • ${formatNumber(kpi.soldPlots)} Sold`}
+          subtitle={`${plotSubtitle}${
+            soldWithoutSale > 0 ? ` · ${formatNumber(soldWithoutSale)} sold without sale record` : ''
+          }`}
           icon={MapPin}
           color="from-[#0B4F3C] to-[#063B2D]"
+          onClick={() => setPlotProofStatus('ALL')}
         />
       </div>
 
@@ -192,7 +215,10 @@ export const DashboardPage: React.FC = () => {
           <RevenueChart data={charts.revenueTrend} />
         </div>
         <div>
-          <PlotStatusDistribution data={charts.plotStatusDistribution} />
+          <PlotStatusDistribution
+            data={charts.plotStatusDistribution}
+            onSliceClick={(status) => setPlotProofStatus(status as PlotProofStatus)}
+          />
         </div>
       </div>
 
@@ -207,8 +233,8 @@ export const DashboardPage: React.FC = () => {
                   <th className="p-3">Rank</th>
                   <th className="p-3">Executive Name</th>
                   <th className="p-3">Current MLM Tier</th>
-                  <th className="p-3">Self Sales</th>
-                  <th className="p-3">Team Sales</th>
+                  <th className="p-3">Self Sales (plots)</th>
+                  <th className="p-3">Team Sales (plots)</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-[#0B4F3C]/10">
@@ -221,8 +247,8 @@ export const DashboardPage: React.FC = () => {
                         {emp.rank || 'Advisor'}
                       </span>
                     </td>
-                    <td className="p-3 font-bold text-[#171A18]">{formatCurrency(emp.sales, { compact: true })}</td>
-                    <td className="p-3 font-bold text-[#0B4F3C]">{formatCurrency(emp.teamSales, { compact: true })}</td>
+                    <td className="p-3 font-bold text-[#171A18]">{formatNumber(emp.sales)}</td>
+                    <td className="p-3 font-bold text-[#0B4F3C]">{formatNumber(emp.teamSales)}</td>
                   </tr>
                 ))}
               </tbody>
@@ -232,6 +258,16 @@ export const DashboardPage: React.FC = () => {
           <p className="text-xs text-[#171A18]/60 italic">No sales leader data recorded for current billing cycle.</p>
         )}
       </div>
+
+      {salesProofScope && (
+        <SalesProofModal scope={salesProofScope} onClose={() => setSalesProofScope(null)} />
+      )}
+      {plotProofStatus && (
+        <PlotInventoryProofModal
+          initialStatus={plotProofStatus}
+          onClose={() => setPlotProofStatus(null)}
+        />
+      )}
     </div>
   );
 };

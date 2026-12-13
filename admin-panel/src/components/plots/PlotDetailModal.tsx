@@ -162,9 +162,9 @@ export const PlotDetailModal: React.FC<PlotDetailModalProps> = ({
         registryStatus,
         registryDate: registryDate ? new Date(registryDate) : undefined,
         paymentMilestones,
-        // Send 'DIRECT' explicitly: the backend treats a null seller as "credit the
-        // logged-in user", which would wrongly create commission for a direct sale.
-        sellerEmployeeId: sellerEmployeeId === 'DIRECT' ? 'DIRECT' : (sellerEmployeeId || null),
+        // Send 'DIRECT' explicitly (the select shows Direct when empty): the backend
+        // treats a null seller from an agent as "credit the logged-in agent".
+        sellerEmployeeId: sellerEmployeeId || 'DIRECT',
         paymentMode,
         plotType,
         facing,
@@ -593,14 +593,14 @@ export const PlotDetailModal: React.FC<PlotDetailModalProps> = ({
               <p className="font-bold text-[#0B4F3C] text-[11px]">MLM Commission Distribution Settings:</p>
 
               <div>
-                <label className="text-[#171A18]/70 font-semibold">Selling Agent (Defaults to Logged-in Agent)</label>
+                <label className="text-[#171A18]/70 font-semibold">Selling Agent (earns the MLM commission)</label>
                 <select
-                  value={sellerEmployeeId}
+                  value={sellerEmployeeId || 'DIRECT'}
                   onChange={(e) => setSellerEmployeeId(e.target.value)}
                   className="w-full mt-1 bg-white border border-[#0B4F3C]/20 rounded-xl px-3 py-2 text-[#171A18] font-bold focus:outline-none focus:border-[#0B4F3C]"
                 >
                   <option value="DIRECT">Direct Sale (No Agent / Direct Customer Purchase)</option>
-                  {employees.map((emp) => (
+                  {employees.filter((emp) => emp.userId?.role !== 'ADMIN').map((emp) => (
                     <option key={emp.id} value={emp.id}>
                       {emp.userId ? emp.userId.fullName : emp.employeeCode} ({emp.employeeCode} - {emp.currentRank})
                       {loggedInEmployee && emp.id === loggedInEmployee.id ? ' [YOU]' : ''}

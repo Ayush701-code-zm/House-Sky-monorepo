@@ -93,7 +93,9 @@ export const MyCommissionPage: React.FC = () => {
   useEffect(() => {
     api.get('/commissions', { params: { employeeId: employee?.id } }).then((res) => setRows(Array.isArray(res.data) ? res.data : []));
   }, [employee?.id]);
-  const total = rows.reduce((sum, row) => sum + (Number(row.commissionAmount) || 0), 0);
+  const total = rows
+    .filter((row) => row.status !== 'CANCELLED')
+    .reduce((sum, row) => sum + (Number(row.commissionAmount) || 0), 0);
   return (
     <PageFrame title="Commission">
       <p className="font-bold">Your entries: {rupee(total)}</p>

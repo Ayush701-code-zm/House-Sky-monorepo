@@ -3,13 +3,24 @@ import { PieChart, Pie, Cell, ResponsiveContainer, Tooltip, Legend } from 'recha
 
 interface PlotStatusDistributionProps {
   data: { name: string; value: number; color: string }[];
+  onSliceClick?: (statusName: string) => void;
 }
 
-export const PlotStatusDistribution: React.FC<PlotStatusDistributionProps> = ({ data }) => {
+const NAME_TO_STATUS: Record<string, string> = {
+  Available: 'AVAILABLE',
+  Booked: 'BOOKED',
+  Agreement: 'AGREEMENT',
+  Pending: 'PENDING',
+  Sold: 'SOLD'
+};
+
+export const PlotStatusDistribution: React.FC<PlotStatusDistributionProps> = ({ data, onSliceClick }) => {
   return (
     <div className="bg-white p-6 rounded-2xl border border-[#0B4F3C]/15 shadow-sm flex flex-col">
       <h3 className="text-base font-serif font-bold text-[#171A18]">Plot Inventory Status</h3>
-      <p className="text-xs text-[#171A18]/70 mb-4">Real-time status breakdown across inventory</p>
+      <p className="text-xs text-[#171A18]/70 mb-4">
+        Real-time status breakdown{onSliceClick ? ' — click a slice to open the list' : ''}
+      </p>
 
       <div className="h-64 w-full flex-1">
         <ResponsiveContainer width="100%" height="100%">
@@ -22,6 +33,13 @@ export const PlotStatusDistribution: React.FC<PlotStatusDistributionProps> = ({ 
               outerRadius={85}
               paddingAngle={5}
               dataKey="value"
+              style={onSliceClick ? { cursor: 'pointer' } : undefined}
+              onClick={(_, index) => {
+                if (!onSliceClick) return;
+                const entry = data[index];
+                if (!entry) return;
+                onSliceClick(NAME_TO_STATUS[entry.name] || entry.name.toUpperCase());
+              }}
             >
               {data.map((entry, index) => (
                 <Cell key={`cell-${index}`} fill={entry.color} stroke="#FFFFFF" strokeWidth={2} />

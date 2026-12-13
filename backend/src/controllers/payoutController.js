@@ -1,11 +1,14 @@
+const mongoose = require('mongoose');
 const Payout = require('../models/Payout');
 const Commission = require('../models/Commission');
 const AgentKyc = require('../models/AgentKyc');
 const { sendNotification } = require('../services/notificationService');
 const Employee = require('../models/Employee');
 const { getDownlineEmployeeIds } = require('../services/mlmEngine');
+const { roundMoney } = require('../services/commissionEngine');
 
 const KYC_APPROVED = 'APPROVED';
+const OPEN_COMMISSION = ['CALCULATED', 'APPROVED'];
 const KYC_REQUIRED_MESSAGE = 'KYC must be approved by a manager or admin before requesting a payout. Complete KYC first.';
 
 exports.getPayouts = async (req, res, next) => {
@@ -80,34 +83,46 @@ exports.requestPayout = async (req, res, next) => {
     }
     const reservedIds = openPayouts.flatMap((p) => p.commissionIds);
 
-    // Settle exactly the employee's outstanding (unpaid) commissions. The payout
-    // amount is derived from those records, never trusted from the request body.
-    const outstanding = await Commission.find({
-      employeeId,
-      status: { $in: ['CALCULATED', 'APPROVED'] },
-      _id: { $nin: reservedIds }
-    }).select('_id commissionAmount');
+    // Reserve the employee's unpaid commissions for this payout. Each row is
+    // claimed atomically, so concurrent requests can never reserve the same row.
+    // The amount comes from the claimed rows, never from the request body.
+    const payoutId = new mongoose.Types.ObjectId();
+    await Commission.updateMany(
+      {
+        employeeId,
+        status: { $in: OPEN_COMMISSION },
+        payoutId: null,
+        _id: { $nin: reservedIds }
+      },
+      { $set: { payoutId } }
+    );
+    const claimed = await Commission.find({ payoutId }).select('_id commissionAmount');
 
-    if (outstanding.length === 0) {
+    if (claimed.length === 0) {
       return res.status(400).json({ message: 'No outstanding commissions available for payout' });
     }
 
-    const amount = Math.round(
-      outstanding.reduce((sum, c) => sum + (c.commissionAmount || 0), 0) * 100
-    ) / 100;
-    const commissionIds = outstanding.map((c) => c._id);
+    const amount = roundMoney(claimed.reduce((sum, c) => sum + (c.commissionAmount || 0), 0));
+    const commissionIds = claimed.map((c) => c._id);
 
     // Collision-resistant reference (countDocuments could race concurrent requests).
     const referenceNo = `PAY-${Date.now()}-${Math.floor(Math.random() * 1e6)}`;
 
-    const payout = await Payout.create({
-      employeeId,
-      amount,
-      referenceNo,
-      bankDetails,
-      commissionIds,
-      status: 'PENDING'
-    });
+    let payout;
+    try {
+      payout = await Payout.create({
+        _id: payoutId,
+        employeeId,
+        amount,
+        referenceNo,
+        bankDetails,
+        commissionIds,
+        status: 'PENDING'
+      });
+    } catch (error) {
+      await Commission.updateMany({ payoutId }, { $set: { payoutId: null } });
+      throw error;
+    }
 
     res.status(201).json(payout);
   } catch (error) {
@@ -132,24 +147,35 @@ exports.approvePayout = async (req, res, next) => {
       return res.status(403).json({ message: 'You cannot approve your own payout' });
     }
 
-    payout.status = 'COMPLETED';
-    payout.approvedBy = req.user ? req.user._id : null;
-    await payout.save();
+    // A payout with no linked rows used to mark every open commission paid.
+    if (!payout.commissionIds || payout.commissionIds.length === 0) {
+      return res.status(400).json({
+        message: 'This payout is not linked to commission rows and cannot be approved.'
+      });
+    }
+
+    // Atomic status move: a second (concurrent) approval finds nothing to move.
+    const moved = await Payout.findOneAndUpdate(
+      { _id: payout._id, status: { $in: ['PENDING', 'PROCESSING'] } },
+      { $set: { status: 'COMPLETED', approvedBy: req.user ? req.user._id : null } },
+      { new: true }
+    );
+    if (!moved) {
+      return res.status(400).json({ message: 'Payout already completed' });
+    }
+    payout.status = moved.status;
+    payout.approvedBy = moved.approvedBy;
 
     // Mark ONLY the commissions this payout was created to settle as PAID, so
     // payout totals stay reconciled with commission records. Falls back to the
     // legacy behaviour for older payouts that predate commission linking.
-    if (payout.commissionIds && payout.commissionIds.length > 0) {
-      await Commission.updateMany(
-        { _id: { $in: payout.commissionIds }, status: { $in: ['CALCULATED', 'APPROVED'] } },
-        { status: 'PAID' }
-      );
-    } else if (payout.employeeId) {
-      await Commission.updateMany(
-        { employeeId: payout.employeeId._id, status: { $in: ['CALCULATED', 'APPROVED'] } },
-        { status: 'PAID' }
-      );
-    }
+    await Commission.updateMany(
+      {
+        $or: [{ payoutId: payout._id }, { _id: { $in: payout.commissionIds } }],
+        status: { $in: OPEN_COMMISSION }
+      },
+      { status: 'PAID', payoutId: payout._id }
+    );
 
     // Send multi-channel notification (Email + WhatsApp + In-App)
     if (payout.employeeId && payout.employeeId.userId) {
@@ -174,6 +200,37 @@ exports.approvePayout = async (req, res, next) => {
     }
 
     res.json({ message: 'Payout approved and completed', payout });
+  } catch (error) {
+    next(error);
+  }
+};
+
+exports.rejectPayout = async (req, res, next) => {
+  try {
+    const payout = await Payout.findById(req.params.id);
+    if (!payout) return res.status(404).json({ message: 'Payout not found' });
+
+    const moved = await Payout.findOneAndUpdate(
+      { _id: payout._id, status: { $in: ['PENDING', 'PROCESSING'] } },
+      { $set: { status: 'FAILED' } },
+      { new: true }
+    );
+    if (!moved) {
+      return res.status(400).json({ message: 'This payout is already completed and cannot be cancelled.' });
+    }
+
+    await Commission.updateMany(
+      {
+        $or: [
+          { payoutId: payout._id },
+          { _id: { $in: payout.commissionIds || [] } }
+        ],
+        status: { $in: OPEN_COMMISSION }
+      },
+      { $set: { payoutId: null } }
+    );
+
+    res.json({ message: 'Payout request cancelled. The commission is available again.', payout: moved });
   } catch (error) {
     next(error);
   }

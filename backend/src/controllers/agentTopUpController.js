@@ -101,6 +101,9 @@ exports.createTopUp = async (req, res, next) => {
     if (!Number.isFinite(amount) || amount <= 0) {
       return res.status(400).json({ message: 'Enter a valid top-up amount.' });
     }
+    if (Math.abs(Math.round(amount * 100) - amount * 100) > 1e-6) {
+      return res.status(400).json({ message: 'Top-up amount can have at most 2 decimal places (paise).' });
+    }
 
     let employee = null;
     if (body.employeeId) {

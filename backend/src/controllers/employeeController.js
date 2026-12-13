@@ -1,5 +1,8 @@
 const Employee = require('../models/Employee');
 const User = require('../models/User');
+const Commission = require('../models/Commission');
+const Transaction = require('../models/Transaction');
+const Payout = require('../models/Payout');
 const bcrypt = require('bcryptjs');
 const { calculateEmployeeSalesMetrics, evaluateAndUpgradeRank, getDownlineEmployeeIds, refreshUplineRanks } = require('../services/mlmEngine');
 const { ensureInviteCode, findOrCreateSponsorEmployee, resolveSponsorByInviteCode, resolveSponsorByEmployeeCode, publicSponsorPayload, publicSponsorLookupPayload, generateEmployeeCode, findUserByPhone, agentContactSlot } = require('../utils/agentInvite');
@@ -242,6 +245,18 @@ exports.deleteEmployee = async (req, res, next) => {
     const employee = await Employee.findById(req.params.id);
     if (!employee) {
       return res.status(404).json({ message: 'Employee not found' });
+    }
+
+    // Commission, sales and payouts must keep their owner. Deactivate instead.
+    const [commissions, sales, payouts] = await Promise.all([
+      Commission.exists({ employeeId: employee._id, status: { $ne: 'CANCELLED' } }),
+      Transaction.exists({ sellerEmployeeId: employee._id, status: 'COMPLETED' }),
+      Payout.exists({ employeeId: employee._id })
+    ]);
+    if (commissions || sales || payouts) {
+      return res.status(409).json({
+        message: 'This agent has sales, commission or payouts on record and cannot be deleted. Deactivate the account instead.'
+      });
     }
 
     // Re-attach direct downline to the deleted agent's sponsor so their

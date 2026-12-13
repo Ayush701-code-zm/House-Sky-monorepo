@@ -6,7 +6,7 @@ const CANVAS_WIDTH = 1000;
 const CANVAS_HEIGHT = 600;
 const DEFAULT_STATUS = 'AVAILABLE';
 const PLOT_STATUSES = ['AVAILABLE', 'BOOKED', 'PENDING', 'AGREEMENT', 'SOLD'];
-const CRM_LOCKED_STATUSES = ['BOOKED', 'PENDING'];
+const CRM_LOCKED_STATUSES = ['BOOKED', 'PENDING', 'AGREEMENT', 'SOLD'];
 
 function toNumber(value, fallback = 0) {
   const num = Number(value);
@@ -75,9 +75,6 @@ function resolveApproveStatus(existing, ocrStatus) {
     return existing.status;
   }
   if (ocrStatus === 'SOLD') return 'SOLD';
-  if (existing && existing.status === 'SOLD' && (existing.ownerName || existing.paidAmount > 0)) {
-    return 'SOLD';
-  }
   if (PLOT_STATUSES.includes(ocrStatus) && ocrStatus !== 'UNKNOWN') return ocrStatus;
   return DEFAULT_STATUS;
 }

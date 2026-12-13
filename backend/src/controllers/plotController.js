@@ -2,7 +2,13 @@ const Plot = require('../models/Plot');
 const PlotDocument = require('../models/PlotDocument');
 const Transaction = require('../models/Transaction');
 const Employee = require('../models/Employee');
-const { processDifferentialCommission } = require('../services/commissionEngine');
+const {
+  SaleLedgerError,
+  assertCanRecordSale,
+  recordSale,
+  reverseSale,
+  plotIdsWithLiveSale
+} = require('../services/saleLedger');
 const { computePricing, deriveBaseRatePerSqYrd } = require('../services/pricingEngine');
 const { queryString, containsRegex } = require('../utils/queryUtils');
 
@@ -106,6 +112,16 @@ exports.updatePlotStatus = async (req, res, next) => {
       if (!PLOT_STATUSES.includes(status)) {
         return res.status(400).json({ message: 'Invalid plot status' });
       }
+      // Sold is only reached by recording a sale. Inventory correction can
+      // release a sold plot (which cancels that sale) but cannot create one.
+      if (status === 'SOLD' && prevStatus !== 'SOLD') {
+        return res.status(400).json({
+          message: 'Marking a plot sold records the sale and commission. Use Sell Plot, not inventory correction.'
+        });
+      }
+      if (prevStatus === 'SOLD' && status !== 'SOLD') {
+        await reverseSale(plot._id);
+      }
       plot.status = status;
       if (req.body.sellableSqYrd !== undefined) plot.sellableSqYrd = Number(req.body.sellableSqYrd) || 0;
       if (req.body.sizeSqft !== undefined) plot.sizeSqft = Number(req.body.sizeSqft) || plot.sizeSqft;
@@ -135,6 +151,23 @@ exports.updatePlotStatus = async (req, res, next) => {
     if (!isAdminOrManager) {
       targetStatus = 'PENDING';
       targetApprovalStatus = 'PENDING_APPROVAL';
+    }
+
+    const willSell = targetStatus === 'SOLD' && targetApprovalStatus === 'APPROVED' && prevStatus !== 'SOLD';
+    let resolvedSellerId = null;
+    if (willSell) {
+      if (sellerEmployeeId && sellerEmployeeId !== 'DIRECT' && sellerEmployeeId !== 'NONE') {
+        resolvedSellerId = sellerEmployeeId;
+      } else if (!sellerEmployeeId && req.user && req.user.role === 'AGENT') {
+        // Staff accounts also have Employee records (tree root); crediting them
+        // here would pay MLM commission to an admin. Staff must pick the agent.
+        const loggedInEmp = await Employee.findOne({ userId: req.user._id });
+        if (loggedInEmp) resolvedSellerId = loggedInEmp._id;
+      }
+      resolvedSellerId = await assertCanRecordSale(plot, resolvedSellerId);
+    }
+    if (prevStatus === 'SOLD' && targetStatus !== 'SOLD') {
+      await reverseSale(plot._id);
     }
 
     plot.status = targetStatus;
@@ -172,43 +205,22 @@ exports.updatePlotStatus = async (req, res, next) => {
 
     await plot.save();
 
-    // If status updated to SOLD and APPROVED, assign ownership & calculate MLM differential commission!
-    if (targetStatus === 'SOLD' && targetApprovalStatus === 'APPROVED' && prevStatus !== 'SOLD') {
-      let resolvedSellerId = null;
-
-      if (sellerEmployeeId && sellerEmployeeId !== 'DIRECT' && sellerEmployeeId !== 'NONE') {
-        resolvedSellerId = sellerEmployeeId;
-      } else if (!sellerEmployeeId && req.user) {
-        const loggedInEmp = await Employee.findOne({ userId: req.user._id });
-        if (loggedInEmp) resolvedSellerId = loggedInEmp._id;
-      }
-
-      const existingSale = await Transaction.findOne({
-        plotId: plot._id,
-        status: 'COMPLETED'
+    if (willSell) {
+      await recordSale({
+        plot,
+        sellerEmployeeId: resolvedSellerId,
+        buyerName: plot.ownerName || ownerName,
+        buyerPhone: plot.ownerPhone || ownerPhone,
+        buyerEmail: plot.ownerEmail || ownerEmail,
+        paymentMode
       });
-
-      if (!existingSale) {
-        const transaction = await Transaction.create({
-          plotId: plot._id,
-          buyerName: plot.ownerName || ownerName || 'Customer',
-          buyerPhone: plot.ownerPhone || ownerPhone || '',
-          buyerEmail: plot.ownerEmail || ownerEmail || '',
-          sellerEmployeeId: resolvedSellerId || null,
-          amount: plot.totalCost || plot.price || 0,
-          paymentMode: paymentMode || 'NET_BANKING',
-          status: 'COMPLETED',
-          transactionDate: new Date()
-        });
-
-        if (resolvedSellerId) {
-          await processDifferentialCommission(transaction._id);
-        }
-      }
     }
 
     res.json(plot);
   } catch (error) {
+    if (error instanceof SaleLedgerError) {
+      return res.status(error.statusCode).json({ message: error.message });
+    }
     next(error);
   }
 };
@@ -250,7 +262,7 @@ exports.getUserProperties = async (req, res, next) => {
     }
 
     const plots = await Plot.find({ ownerEmail: userEmail }).populate('projectId');
-    const transactions = await Transaction.find({ buyerEmail: userEmail })
+    const transactions = await Transaction.find({ buyerEmail: userEmail, status: 'COMPLETED' })
       .populate('sellerEmployeeId')
       .populate('plotId');
 
@@ -353,11 +365,25 @@ exports.importPlotsCSV = async (req, res, next) => {
       return res.status(400).json({ message: 'projectId and plotsData array are required' });
     }
 
+    const plotNoOf = (item) => {
+      const raw = item['Plot No'] || item.plotNo;
+      return raw === undefined || raw === null ? '' : String(raw).trim();
+    };
+    const existingPlots = await Plot.find({ projectId, plotNo: { $in: plotsData.map(plotNoOf).filter(Boolean) } }).select('_id plotNo');
+    const livePlotIds = await plotIdsWithLiveSale(existingPlots.map((p) => p._id));
+    const soldPlotNos = new Set(existingPlots.filter((p) => livePlotIds.has(String(p._id))).map((p) => p.plotNo));
+
     const importedPlots = [];
+    const skippedSold = [];
+    const soldStatusIgnored = [];
     for (const item of plotsData) {
-      const rawPlotNo = item['Plot No'] || item.plotNo;
-      if (rawPlotNo === undefined || rawPlotNo === null || !String(rawPlotNo).trim()) continue;
-      const plotNo = String(rawPlotNo).trim();
+      const plotNo = plotNoOf(item);
+      if (!plotNo) continue;
+      // A plot with a recorded sale keeps its sale price, status and buyer.
+      if (soldPlotNos.has(plotNo)) {
+        skippedSold.push(plotNo);
+        continue;
+      }
 
       const block = plotNo.split('-')[0] || 'E5';
       const sellableSqYrd = parseFloat(item['Sellable Sq Yrd'] || item.sellableSqYrd || 0);
@@ -369,7 +395,14 @@ exports.importPlotsCSV = async (req, res, next) => {
       const discountedPlc = parseFloat(item['Discounted PLC'] || item.discountedPlc || 0);
       const otmc = parseFloat(item['OTMC'] || item.otmc || 0);
       const providedTotalCost = parseFloat(item['Total Cost'] || item.totalCost || item.price || 0);
-      const status = String(item['Status'] || item.status || 'AVAILABLE').toUpperCase();
+      const requestedStatus = String(item['Status'] || item.status || 'AVAILABLE').toUpperCase();
+      const knownStatuses = ['AVAILABLE', 'BOOKED', 'PENDING', 'AGREEMENT', 'SOLD'];
+      // A CSV cannot create a sold plot. Sold plots come from Sell Plot, which
+      // records the sale and the commission.
+      const status = requestedStatus === 'SOLD'
+        ? 'AVAILABLE'
+        : (knownStatuses.includes(requestedStatus) ? requestedStatus : 'AVAILABLE');
+      if (requestedStatus === 'SOLD') soldStatusIgnored.push(plotNo);
       const ownerName = item['Owner'] || item.ownerName || '';
 
       const priceInputs = {
@@ -408,9 +441,20 @@ exports.importPlotsCSV = async (req, res, next) => {
       importedPlots.push(updatedPlot);
     }
 
+    const notes = [];
+    if (skippedSold.length) {
+      notes.push(`Skipped ${skippedSold.length} plot(s) that already have a recorded sale: ${skippedSold.join(', ')}.`);
+    }
+    if (soldStatusIgnored.length) {
+      notes.push(`Imported ${soldStatusIgnored.length} plot(s) as Available because a CSV cannot mark a plot sold: ${soldStatusIgnored.join(', ')}.`);
+    }
     res.json({
-      message: `Successfully imported ${importedPlots.length} plot records!`,
+      message: notes.length
+        ? `Imported ${importedPlots.length} plot records. ${notes.join(' ')}`
+        : `Successfully imported ${importedPlots.length} plot records!`,
       importedCount: importedPlots.length,
+      skippedSold,
+      soldStatusIgnored,
       plots: importedPlots
     });
   } catch (error) {

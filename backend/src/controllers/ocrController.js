@@ -140,8 +140,10 @@ exports.approveMapOverlay = async (req, res, next) => {
           otmc: priced.otmc,
           baseRatePerSqYrd: priced.baseRatePerSqYrd,
           gstOnOtherCharges: priced.gstOnOtherCharges,
-          totalCost: priced.totalCost,
-          price: priced.price,
+          // A sold plot keeps the price its sale was recorded at.
+          ...(existing && existing.status === 'SOLD'
+            ? {}
+            : { totalCost: priced.totalCost, price: priced.price }),
           plotType: priced.plotType,
           facing: priced.facing,
           dimensions: priced.dimensions,

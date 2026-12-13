@@ -303,6 +303,7 @@ router.post('/payouts/request', protect, validate({
   employeeId: { type: 'objectId' }
 }), payoutController.requestPayout);
 router.post('/payouts/:id/approve', protect, authorize('ADMIN', 'DIRECTOR'), payoutController.approvePayout);
+router.post('/payouts/:id/reject', protect, authorize('ADMIN', 'DIRECTOR'), payoutController.rejectPayout);
 
 
 router.get('/kyc/me', protect, kycController.getMyKyc);
@@ -352,6 +353,8 @@ router.post('/bookings/:id/sold', protect, authorize('ADMIN', 'DIRECTOR'), booki
 router.post('/bookings/:id/documents', protect, bookingController.addDocument);
 
 router.get('/dashboard/stats', protect, authorize('ADMIN', 'DIRECTOR'), dashboardController.getDashboardStats);
+router.get('/dashboard/sales', protect, authorize('ADMIN', 'DIRECTOR'), dashboardController.getSalesProof);
+router.get('/dashboard/plots', protect, authorize('ADMIN', 'DIRECTOR'), dashboardController.getPlotsProof);
 router.get('/notifications', protect, notificationController.getNotifications);
 router.get('/notifications/unread-count', protect, notificationController.getUnreadCount);
 router.put('/notifications/mark-all-read', protect, notificationController.markAllRead);

@@ -3,6 +3,8 @@ const ProjectSettings = require('../models/ProjectSettings');
 const Plot = require('../models/Plot');
 const PlotMap = require('../models/PlotMap');
 const Property = require('../models/Property');
+const Transaction = require('../models/Transaction');
+const Commission = require('../models/Commission');
 const { applyProjectMaps } = require('../utils/googleMaps');
 const { normalizeExtractedPlot, buildPricedPlot, DEFAULT_STATUS } = require('../utils/plotFromOcr');
 const { withFreshProjectMedia } = require('../utils/mediaHydrator');
@@ -166,6 +168,18 @@ exports.updateProject = async (req, res, next) => {
 exports.deleteProject = async (req, res, next) => {
   try {
     const { id } = req.params;
+    if (!(await Project.exists({ _id: id }))) return res.status(404).json({ message: 'Project not found' });
+    // Sales and commission must keep their plot. Deleting would erase revenue.
+    const plotIds = await Plot.find({ projectId: id }).distinct('_id');
+    const [sales, commissions] = await Promise.all([
+      Transaction.exists({ plotId: { $in: plotIds }, status: 'COMPLETED' }),
+      Commission.exists({ plotId: { $in: plotIds }, status: { $ne: 'CANCELLED' } })
+    ]);
+    if (sales || commissions) {
+      return res.status(409).json({
+        message: 'This project has recorded sales or commission and cannot be deleted.'
+      });
+    }
     const project = await Project.findByIdAndDelete(id);
     if (!project) return res.status(404).json({ message: 'Project not found' });
     await Plot.deleteMany({ projectId: id });

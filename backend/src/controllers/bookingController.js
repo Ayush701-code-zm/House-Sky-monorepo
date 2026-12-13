@@ -4,11 +4,10 @@ const Plot = require('../models/Plot');
 const Project = require('../models/Project');
 const Employee = require('../models/Employee');
 const User = require('../models/User');
-const Transaction = require('../models/Transaction');
 const SystemSetting = require('../models/SystemSetting');
 const { getDownlineEmployeeIds } = require('../services/mlmEngine');
 const { notifyAdmins } = require('../services/notificationService');
-const { processDifferentialCommission } = require('../services/commissionEngine');
+const { SaleLedgerError, assertCanRecordSale, recordSale } = require('../services/saleLedger');
 const { containsRegex, queryString } = require('../utils/queryUtils');
 
 const STAFF = ['ADMIN', 'DIRECTOR'];
@@ -495,30 +494,27 @@ exports.markSold = async (req, res, next) => {
     const plot = await Plot.findById(booking.plotId);
     if (!plot) return res.status(404).json({ message: 'Plot not found.' });
     const prev = plot.status;
+    const sellerId = prev !== 'SOLD' ? await assertCanRecordSale(plot, booking.agentEmployeeId) : null;
     plot.status = 'SOLD';
     plot.approvalStatus = 'APPROVED';
     applyCustomerToPlot(plot, booking);
     await plot.save();
 
     if (prev !== 'SOLD') {
-      const existingSale = await Transaction.findOne({ plotId: plot._id, status: 'COMPLETED' });
-      if (!existingSale) {
-        const transaction = await Transaction.create({
-          plotId: plot._id,
-          buyerName: booking.customerName || 'Customer',
-          buyerPhone: booking.mobile || '',
-          buyerEmail: booking.email || '',
-          sellerEmployeeId: booking.agentEmployeeId,
-          amount: plot.totalCost || plot.price || booking.bookingAmount || 0,
-          paymentMode: 'NET_BANKING',
-          status: 'COMPLETED',
-          transactionDate: new Date()
-        });
-        await processDifferentialCommission(transaction._id);
-      }
+      await recordSale({
+        plot,
+        sellerEmployeeId: sellerId,
+        buyerName: booking.customerName,
+        buyerPhone: booking.mobile,
+        buyerEmail: booking.email,
+        paymentMode: 'NET_BANKING'
+      });
     }
     res.json(await loadBooking(booking._id));
   } catch (error) {
+    if (error instanceof SaleLedgerError) {
+      return res.status(error.statusCode).json({ message: error.message });
+    }
     next(error);
   }
 };

@@ -117,7 +117,7 @@ export const PlotMapCanvas: React.FC<PlotMapCanvasProps> = ({
     };
   };
 
-  const correctStatus = async (plot: Plot, status: 'AVAILABLE' | 'SOLD') => {
+  const correctStatus = async (plot: Plot, status: 'AVAILABLE') => {
     try {
       await api.put(`/plots/${plot._id}/status`, { status, inventoryOnly: true });
       toast.success(`Plot ${plot.plotNo} marked ${status}`);
@@ -276,7 +276,7 @@ export const PlotMapCanvas: React.FC<PlotMapCanvasProps> = ({
         <span className="flex items-center gap-1.5"><span className="w-2.5 h-2.5 rounded-full" style={{ backgroundColor: DOT_RED }} /> Sold</span>
         <span className="ml-auto flex items-center gap-1 text-[#0B4F3C]">
           <MousePointerClick className="w-3 h-3" />
-          Pin on the photo, then Correct / Sold / Available if OCR missed a stamp
+          Pin on the photo. Open a plot to sell it. Mark available here only releases a sale.
         </span>
       </div>
 
@@ -395,26 +395,16 @@ export const PlotMapCanvas: React.FC<PlotMapCanvasProps> = ({
                           <HoverRow label="Dimension" value={plot.dimensions || '—'} />
                           <HoverRow label="Status" value={plot.status} />
                         </dl>
-                        <div className="mt-2 flex gap-1.5">
+                        <div className="mt-2">
                           <button
                             type="button"
-                            className="flex-1 text-[10px] font-bold rounded-md border border-emerald-200 bg-emerald-50 text-emerald-800 py-1"
+                            className="w-full text-[10px] font-bold rounded-md border border-emerald-200 bg-emerald-50 text-emerald-800 py-1"
                             onClick={(event) => {
                               event.stopPropagation();
                               void correctStatus(plot, 'AVAILABLE');
                             }}
                           >
-                            Available
-                          </button>
-                          <button
-                            type="button"
-                            className="flex-1 text-[10px] font-bold rounded-md border border-red-200 bg-red-50 text-red-700 py-1"
-                            onClick={(event) => {
-                              event.stopPropagation();
-                              void correctStatus(plot, 'SOLD');
-                            }}
-                          >
-                            Sold
+                            Mark available
                           </button>
                         </div>
                         <p className="mt-2 text-[10px] text-[#171A18]/50">Drag pin · click dot for full edit</p>

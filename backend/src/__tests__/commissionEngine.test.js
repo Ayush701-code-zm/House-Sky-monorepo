@@ -1,4 +1,4 @@
-const { roundMoney } = require('../services/commissionEngine');
+const { roundMoney, allocateCommission, canonicalStoredFields } = require('../services/commissionEngine');
 const { isRankQualified } = require('../services/mlmEngine');
 const { tableToRankOverrides, COMMISSION_TABLES } = require('../config/commissionPlans');
 
@@ -70,33 +70,86 @@ describe('House & Sky commission table', () => {
   });
 });
 
-describe('Differential distribution math (rank% minus already-paid-below%)', () => {
-  // Mirrors the engine's core arithmetic without a DB: an upline earns
-  // max(0, theirRate - highestRatePaidBelow) of the sale amount.
-  function differential(saleAmount, uplineRatesBottomUp) {
-    let previousMax = 0;
-    const payouts = [];
-    for (const rate of uplineRatesBottomUp) {
-      const diff = Math.max(0, rate - previousMax);
-      if (diff > 0) {
-        payouts.push(roundMoney((saleAmount * diff) / 100));
-        previousMax = rate;
-      } else {
-        payouts.push(0);
-      }
-    }
-    return payouts;
-  }
+const step = (ladderRate, royaltyRate = 0) => ({ ladderRate, royaltyRate });
 
-  test('seller 5%, sponsor 10%, top 20% on a 1,000,000 sale', () => {
-    // 5% -> 50000, +5% -> 50000, +10% -> 100000 ; total never exceeds top rate (20%)
-    expect(differential(1000000, [5, 10, 20])).toEqual([50000, 50000, 100000]);
-    const total = differential(1000000, [5, 10, 20]).reduce((a, b) => a + b, 0);
-    expect(total).toBe(200000); // == 20% of sale, the top rank's full rate
+describe('allocateCommission — one formula for every sale', () => {
+  test('seller 5%, sponsor 10%, top 20% on a 1,000,000 sale stays inside 20%', () => {
+    const { lines, totalPaid, expectedLadder } = allocateCommission(1000000, [
+      step(5), step(10), step(20)
+    ]);
+    expect(lines.map((line) => line.gapAmount)).toEqual([50000, 50000, 100000]);
+    expect(lines.map((line) => line.differentialRate)).toEqual([5, 5, 10]);
+    expect(totalPaid).toBe(200000);
+    expect(expectedLadder).toBe(200000);
   });
 
   test('an under-qualified sponsor (rate 0) absorbs no slice', () => {
-    // seller 5%, unqualified sponsor 0%, top 10%
-    expect(differential(1000000, [5, 0, 10])).toEqual([50000, 0, 50000]);
+    const { lines } = allocateCommission(1000000, [step(5), step(0), step(10)]);
+    expect(lines.map((line) => line.gapAmount)).toEqual([50000, 50000]);
+    expect(lines.map((line) => line.differentialRate)).toEqual([5, 5]);
+    expect(lines.reduce((sum, line) => sum + line.commissionAmount, 0)).toBe(100000);
+  });
+
+  test('the selling Core Member gets the 20% cap plus 5% royalty once', () => {
+    const { lines, totalPaid } = allocateCommission(799200, [step(20, 5)]);
+    expect(lines).toHaveLength(1);
+    expect(lines[0].differentialRate).toBe(20);
+    expect(lines[0].commissionRate).toBe(20);
+    expect(lines[0].turnoverAmount).toBe(39960);
+    expect(lines[0].commissionAmount).toBe(199800);
+    expect(totalPaid).toBe(roundMoney(799200 * 0.25));
+  });
+
+  test('a second Core Member gets nothing after the cap and the royalty are taken', () => {
+    const { lines, totalPaid } = allocateCommission(799200, [step(20, 5), step(20, 5)]);
+    expect(lines).toHaveLength(1);
+    expect(lines[0].turnoverAmount).toBe(39960);
+    expect(totalPaid).toBe(199800);
+  });
+
+  test('a Core Member above a full 20% ladder is royalty only, with a 0 gap', () => {
+    const { lines, totalPaid } = allocateCommission(799200, [step(5), step(20), step(20, 5)]);
+    expect(lines).toHaveLength(3);
+    expect(lines[2].differentialRate).toBe(0);
+    expect(lines[2].commissionRate).toBe(20);
+    expect(lines[2].turnoverAmount).toBe(39960);
+    expect(lines[2].commissionAmount).toBe(39960);
+    expect(lines.filter((line) => line.turnoverAmount > 0)).toHaveLength(1);
+    expect(totalPaid).toBe(roundMoney(799200 * 0.25));
+  });
+
+  test('royalty-only storage uses a 0 gap, not the 5% royalty as the differential', () => {
+    const next = canonicalStoredFields({
+      rankAtSale: 'Core Member',
+      commissionRate: 5,
+      differentialRate: 5,
+      turnoverAmount: 39960,
+      commissionAmount: 39960
+    }, 20);
+    expect(next.changed).toBe(true);
+    expect(next.differentialRate).toBe(0);
+    expect(next.commissionRate).toBe(20);
+    expect(next.commissionAmount).toBe(39960);
+  });
+
+  test('ladder paise plus one royalty match the sale on awkward amounts', () => {
+    const chain = [
+      step(5), step(8), step(10), step(12), step(15), step(18), step(20, 5), step(20, 5)
+    ];
+    for (const amount of [1, 3, 10.01, 99.99, 799200, 835200, 1367510.17]) {
+      const { lines, expectedLadder, totalPaid } = allocateCommission(amount, chain);
+      const ladder = roundMoney(lines.reduce((sum, line) => sum + line.gapAmount, 0));
+      const royalty = roundMoney(lines.reduce((sum, line) => sum + line.turnoverAmount, 0));
+      expect(ladder).toBe(expectedLadder);
+      expect(royalty).toBe(roundMoney((amount * 5) / 100));
+      expect(totalPaid).toBe(roundMoney(ladder + royalty));
+      expect(lines.filter((line) => line.turnoverAmount > 0)).toHaveLength(1);
+      lines.forEach((line) => {
+        expect(line.commissionAmount).toBe(roundMoney(line.gapAmount + line.turnoverAmount));
+        if (line.turnoverAmount > 0 && line.gapAmount === 0) {
+          expect(line.differentialRate).toBe(0);
+        }
+      });
+    }
   });
 });

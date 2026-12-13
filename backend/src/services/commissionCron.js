@@ -29,12 +29,15 @@ async function runCommissionCalculation() {
   try {
     const sales = await Transaction.find({
       status: 'COMPLETED',
-      sellerEmployeeId: { $ne: null }
+      sellerEmployeeId: { $ne: null },
+      commissionProcessedAt: null
     }).select('_id');
 
     for (const sale of sales) {
       const exists = await Commission.exists({ transactionId: sale._id });
       if (exists) {
+        // Split before commissionProcessedAt existed; the engine only stamps it.
+        await processDifferentialCommission(sale._id);
         result.alreadyDone += 1;
         continue;
       }

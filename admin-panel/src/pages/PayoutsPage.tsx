@@ -67,6 +67,17 @@ export const PayoutsPage: React.FC = () => {
     }
   };
 
+  const handleReject = async (id: string) => {
+    try {
+      await api.post(`/payouts/${id}/reject`);
+      toast.success('Payout request cancelled. The commission is available again.');
+      fetchPayoutsAndAgents();
+    } catch (e: any) {
+      console.error(e);
+      toast.error(e?.friendlyMessage || 'Failed to cancel payout');
+    }
+  };
+
   const filteredPayouts = payouts.filter((p) => {
     const matchesStatus = statusFilter === 'ALL' || p.status === statusFilter;
     const agentName = p.employeeId?.userId?.fullName || '';
@@ -79,7 +90,7 @@ export const PayoutsPage: React.FC = () => {
   });
 
   const totalDisbursed = payouts
-    .filter((p) => p.status === 'COMPLETED' || p.status === 'PROCESSING')
+    .filter((p) => p.status === 'COMPLETED')
     .reduce((sum, p) => sum + (p.amount || 0), 0);
 
 
@@ -251,14 +262,24 @@ export const PayoutsPage: React.FC = () => {
                       {p.status === 'PENDING' && !canApprovePayouts ? (
                         <span className="text-amber-700 text-[10px] font-bold">Awaiting approval</span>
                       ) : p.status === 'PENDING' ? (
-                        <button
-                          onClick={() => handleApprove(p._id)}
-                          className="px-3 py-1 bg-[#0B4F3C] hover:bg-[#063B2D] text-white font-bold rounded-lg text-xs shadow-md flex items-center gap-1 cursor-pointer border border-[#0B4F3C]"
-                        >
-                          <CheckCircle2 className="w-3.5 h-3.5" /> Approve & Pay
-                        </button>
-                      ) : (
+                        <div className="flex items-center gap-1.5">
+                          <button
+                            onClick={() => handleApprove(p._id)}
+                            className="px-3 py-1 bg-[#0B4F3C] hover:bg-[#063B2D] text-white font-bold rounded-lg text-xs shadow-md flex items-center gap-1 cursor-pointer border border-[#0B4F3C]"
+                          >
+                            <CheckCircle2 className="w-3.5 h-3.5" /> Approve & Pay
+                          </button>
+                          <button
+                            onClick={() => handleReject(p._id)}
+                            className="px-3 py-1 bg-white hover:bg-red-50 text-red-700 font-bold rounded-lg text-xs border border-red-200 cursor-pointer"
+                          >
+                            Cancel
+                          </button>
+                        </div>
+                      ) : p.status === 'COMPLETED' ? (
                         <span className="text-[#0B4F3C] text-[10px] font-bold">✔ Disbursed</span>
+                      ) : (
+                        <span className="text-[#171A18]/60 text-[10px] font-bold">{p.status}</span>
                       )}
                     </td>
                   </tr>

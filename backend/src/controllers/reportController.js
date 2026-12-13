@@ -54,7 +54,7 @@ exports.commissionAuditReport = async (req, res, next) => {
 
     const headers = [
       'S.No', 'Date', 'Employee', 'Rank At Sale', 'Plot No', 'Sale Amount',
-      'Commission Rate %', 'Differential %', 'Commission Amount', 'Level Depth', 'Status'
+      'Commission Rate %', 'Differential %', 'Core Royalty', 'Commission Amount', 'Level Depth', 'Status'
     ];
     const rows = commissions.map((c, i) => [
       i + 1,
@@ -65,6 +65,7 @@ exports.commissionAuditReport = async (req, res, next) => {
       c.saleAmount,
       c.commissionRate,
       c.differentialRate,
+      c.turnoverAmount || 0,
       c.commissionAmount,
       c.levelDepth,
       c.status

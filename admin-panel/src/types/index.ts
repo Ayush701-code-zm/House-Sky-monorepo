@@ -296,6 +296,7 @@ export interface Commission {
   saleAmount: number;
   commissionRate: number;
   differentialRate: number;
+  turnoverAmount?: number;
   commissionAmount: number;
   levelDepth: number;
   status: 'CALCULATED' | 'APPROVED' | 'PAID' | 'CANCELLED';
@@ -324,13 +325,19 @@ export interface DashboardStats {
   kpi: {
     totalRevenue: number;
     monthlyRevenue: number;
+    prevMonthRevenue: number;
+    revenueMoMPercent: number | null;
     totalEmployees: number;
+    activeAgents: number;
+    soldWithSaleRecord: number;
     totalProjects: number;
     totalPlots: number;
     availablePlots: number;
     bookedPlots: number;
     pendingPlots: number;
+    agreementPlots?: number;
     soldPlots: number;
+    soldWithoutSaleRecord?: number;
     totalCommissions: number;
     totalPayouts: number;
   };

@@ -52,7 +52,7 @@ export const CommissionsPage: React.FC = () => {
       <div className="flex items-center justify-between">
         <div>
           <h2 className="text-2xl font-serif font-bold text-[#171A18]">Differential Commission Ledger</h2>
-          <p className="text-xs text-[#171A18]/70 mt-1">The same calculation also runs at 12:00 AM. It pays sold plots that do not have a commission yet.</p>
+          <p className="text-xs text-[#171A18]/70 mt-1">Earned = differential gap + Core royalty (5% once, nearest Core Member). The same calculation also runs at 12:00 AM.</p>
           {runNote && <p className="text-xs font-semibold text-[#0B4F3C] mt-1">{runNote}</p>}
         </div>
         <div className="flex items-center gap-2">
@@ -94,7 +94,7 @@ export const CommissionsPage: React.FC = () => {
       {isLoading ? (
         <div className="space-y-6">
           <StatsCardSkeleton count={2} />
-          <TableSkeleton rows={6} columns={8} />
+          <TableSkeleton rows={6} columns={9} />
         </div>
       ) : error ? (
         <ErrorState title="Commissions Ledger Load Failed" message={error} onRetry={fetchCommissions} />
@@ -138,12 +138,15 @@ export const CommissionsPage: React.FC = () => {
                       <th className="p-3">Sale Amount</th>
                       <th className="p-3">Rank Rate</th>
                       <th className="p-3">Diff Rate</th>
+                      <th className="p-3">Core Royalty</th>
                       <th className="p-3">Commission Earned</th>
                       <th className="p-3">Status</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-[#0B4F3C]/10">
-                    {paginatedCommissions.map((comm) => (
+                    {paginatedCommissions.map((comm) => {
+                      const royalty = comm.turnoverAmount || 0;
+                      return (
                       <tr key={comm._id} className="hover:bg-[#E8F0EC]/40 transition-colors">
                         <td className="p-3 font-bold text-[#171A18]">{comm.employeeId?.userId?.fullName || 'Agent'}</td>
                         <td className="p-3 text-[#0B4F3C] font-semibold">{comm.rankAtSale || 'Advisor'}</td>
@@ -151,6 +154,9 @@ export const CommissionsPage: React.FC = () => {
                         <td className="p-3">{formatCurrency(comm.saleAmount)}</td>
                         <td className="p-3">{comm.commissionRate ?? 0}%</td>
                         <td className="p-3 font-bold text-amber-700">{comm.differentialRate ?? 0}%</td>
+                        <td className="p-3 font-bold text-[#0B4F3C]">
+                          {royalty > 0 ? formatCurrency(royalty) : '—'}
+                        </td>
                         <td className="p-3 font-extrabold text-[#0B4F3C]">{formatCurrency(comm.commissionAmount)}</td>
                         <td className="p-3">
                           <span className={`px-2.5 py-0.5 rounded text-[10px] font-bold border ${
@@ -160,7 +166,8 @@ export const CommissionsPage: React.FC = () => {
                           </span>
                         </td>
                       </tr>
-                    ))}
+                      );
+                    })}
                   </tbody>
                 </table>
               </div>

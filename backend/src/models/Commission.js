@@ -52,6 +52,12 @@ const commissionSchema = new mongoose.Schema({
   calculatedAt: {
     type: Date,
     default: Date.now
+  },
+  // Payout request that reserved this row. A row can sit in only one payout.
+  payoutId: {
+    type: mongoose.Schema.Types.ObjectId,
+    ref: 'Payout',
+    default: null
   }
 }, { timestamps: true });
 

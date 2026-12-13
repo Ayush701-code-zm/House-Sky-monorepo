@@ -1,13 +1,19 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { MLMTreeNode } from '../../types';
 import { Award, ChevronDown, ChevronRight } from 'lucide-react';
 
 interface MLMTreeVisualizerProps {
   treeData: MLMTreeNode;
+  highlightQuery?: string;
 }
 
-const TreeNodeCard: React.FC<{ node: MLMTreeNode; level: number }> = ({ node, level }) => {
+const matchesQuery = (node: MLMTreeNode, query: string) =>
+  !!query &&
+  (node.name.toLowerCase().includes(query) || node.employeeCode.toLowerCase().includes(query));
+
+const TreeNodeCard: React.FC<{ node: MLMTreeNode; level: number; query: string }> = ({ node, level, query }) => {
   const [isExpanded, setIsExpanded] = useState(true);
+  const isMatch = matchesQuery(node, query);
 
   const getRankColor = (rank: string) => {
     switch (rank) {
@@ -25,7 +31,14 @@ const TreeNodeCard: React.FC<{ node: MLMTreeNode; level: number }> = ({ node, le
 
   return (
     <div className="flex flex-col items-center shrink-0">
-      <div className="bg-white p-5 rounded-2xl border border-[#0B4F3C]/20 hover:border-[#0B4F3C]/50 transition-all w-72 shadow-md relative z-10 space-y-3">
+      <div
+        data-tree-match={isMatch ? 'true' : undefined}
+        className={`bg-white p-5 rounded-2xl border transition-all w-72 shadow-md relative z-10 space-y-3 ${
+          isMatch
+            ? 'border-[#C6A15B] ring-4 ring-[#C6A15B]/40'
+            : 'border-[#0B4F3C]/20 hover:border-[#0B4F3C]/50'
+        }`}
+      >
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-3 min-w-0">
             <div className="w-10 h-10 rounded-full bg-[#0B4F3C] text-white flex items-center justify-center font-bold text-sm shadow-md shrink-0">
@@ -91,7 +104,7 @@ const TreeNodeCard: React.FC<{ node: MLMTreeNode; level: number }> = ({ node, le
               key={child.id}
               className="relative before:content-[''] before:absolute before:-top-4 before:left-1/2 before:-translate-x-1/2 before:w-0.5 before:h-4 before:bg-[#0B4F3C]/30"
             >
-              <TreeNodeCard node={child} level={level + 1} />
+              <TreeNodeCard node={child} level={level + 1} query={query} />
             </div>
           ))}
         </div>
@@ -100,13 +113,22 @@ const TreeNodeCard: React.FC<{ node: MLMTreeNode; level: number }> = ({ node, le
   );
 };
 
-export const MLMTreeVisualizer: React.FC<MLMTreeVisualizerProps> = ({ treeData }) => {
+export const MLMTreeVisualizer: React.FC<MLMTreeVisualizerProps> = ({ treeData, highlightQuery = '' }) => {
+  const containerRef = useRef<HTMLDivElement>(null);
+  const query = highlightQuery.trim().toLowerCase();
+
+  useEffect(() => {
+    if (!query) return;
+    const first = containerRef.current?.querySelector('[data-tree-match="true"]');
+    first?.scrollIntoView({ behavior: 'smooth', block: 'center', inline: 'center' });
+  }, [query, treeData]);
+
   return (
-    <div className="w-full min-w-0 max-w-full overflow-x-auto overflow-y-visible rounded-2xl border border-[#0B4F3C]/15 bg-[#FDFCF0] shadow-inner">
+    <div ref={containerRef} className="w-full min-w-0 max-w-full overflow-x-auto overflow-y-visible rounded-2xl border border-[#0B4F3C]/15 bg-[#FDFCF0] shadow-inner">
       <div className="inline-block min-w-full p-6 md:p-8 align-top">
         <div className="flex w-max min-w-full justify-center">
           {treeData ? (
-            <TreeNodeCard node={treeData} level={0} />
+            <TreeNodeCard node={treeData} level={0} query={query} />
           ) : (
             <p className="text-[#171A18]/70 font-bold">Loading MLM Tree structure...</p>
           )}
