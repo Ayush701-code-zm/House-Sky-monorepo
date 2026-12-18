@@ -24,12 +24,27 @@ describe('isRankQualified — under-qualified members earn nothing', () => {
     })).toBe(true);
   });
 
-  test('Team Leader needs 1 self and 2 team, with no leg requirement', () => {
+  test('the same plot count qualifies from self sales or from team sales', () => {
     expect(isRankQualified('Team Leader', {
       selfSalesCount: 1, teamSalesCount: 2, activeLegsCount: 0
     })).toBe(true);
     expect(isRankQualified('Team Leader', {
+      selfSalesCount: 2, teamSalesCount: 0, activeLegsCount: 0
+    })).toBe(true);
+    expect(isRankQualified('Team Leader', {
+      selfSalesCount: 0, teamSalesCount: 2, activeLegsCount: 0
+    })).toBe(true);
+    expect(isRankQualified('Team Leader', {
       selfSalesCount: 1, teamSalesCount: 1, activeLegsCount: 0
+    })).toBe(false);
+    expect(isRankQualified('Sales Manager', {
+      selfSalesCount: 25, teamSalesCount: 0, activeLegsCount: 0
+    })).toBe(true);
+    expect(isRankQualified('Sales Manager', {
+      selfSalesCount: 19, teamSalesCount: 0, activeLegsCount: 0
+    })).toBe(false);
+    expect(isRankQualified('Senior Sales Manager', {
+      selfSalesCount: 31, teamSalesCount: 0, activeLegsCount: 0
     })).toBe(false);
   });
 

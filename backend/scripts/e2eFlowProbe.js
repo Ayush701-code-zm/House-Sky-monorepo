@@ -11,7 +11,7 @@ const Transaction = require('../src/models/Transaction');
 const Commission = require('../src/models/Commission');
 const Notification = require('../src/models/Notification');
 const Plot = require('../src/models/Plot');
-const { getMLMTree, RANK_RULES, calculateEmployeeSalesMetrics } = require('../src/services/mlmEngine');
+const { getMLMTree, RANK_RULES, calculateEmployeeSalesMetrics, qualifiesOnSales } = require('../src/services/mlmEngine');
 
 const API = process.env.SEED_API_URL || 'http://127.0.0.1:5001/api/v1';
 const results = [];
@@ -149,7 +149,7 @@ async function main() {
     const sum = (x.children || []).reduce((s, c) => s + c.selfSalesCount + c.teamSalesCount, 0);
     if (sum !== x.teamSalesCount) bad += 1;
     const rule = RANK_RULES.find((r) => r.rank === x.currentRank);
-    if (rule && (x.selfSalesCount < rule.minSelfSales || x.teamSalesCount < rule.minTeamSales)) bad += 1;
+    if (rule && !qualifiesOnSales(rule, x.selfSalesCount, x.teamSalesCount)) bad += 1;
     (x.children || []).forEach(walk);
   };
   walk(tree);

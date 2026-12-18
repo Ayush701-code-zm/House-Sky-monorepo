@@ -5,8 +5,11 @@ const EmployeeHierarchy = require('../models/EmployeeHierarchy');
 // House & Sky Business Promotion Plan. One table. Ordered highest -> lowest.
 // commissionPercent is the differential ladder rate, except Core Member: that
 // 5% is a separate turnover royalty and is not a step above 20%.
-// Senior Sales Manager must reach 50 team plots within 90 days of joining.
-// Sales Director must reach 100 team plots within 100 days of joining.
+// minTeamSales is the plot count for that rank. Self sales and team sales
+// each satisfy it on their own: 25 self plots and 0 team plots is Sales
+// Manager, the same as 1 self and 20 team. Advisor stays 1 self plot.
+// Senior Sales Manager must reach 50 plots within 90 days of joining.
+// Sales Director must reach 100 plots within 100 days of joining.
 // Core Member also needs 2 downline Sales Directors (the poster’s “+ 2”).
 const RANK_RULES = [
   {
@@ -104,6 +107,17 @@ const ENTRY_RANK = 'Advisor';
 const SALES_DIRECTOR_RANKS = ['Sales Director', 'Core Member'];
 
 /**
+ * Plot count for a rank. Advisor is 1 self plot. Every higher rank uses the
+ * same number for self sales or team sales, whichever side reaches it.
+ */
+function qualifiesOnSales(rule, selfSalesCount, teamSalesCount) {
+  const selfSales = selfSalesCount || 0;
+  const teamSales = teamSalesCount || 0;
+  if ((rule.minTeamSales || 0) <= 0) return selfSales >= (rule.minSelfSales || 0);
+  return selfSales >= rule.minTeamSales || teamSales >= rule.minTeamSales;
+}
+
+/**
  * Is an employee genuinely qualified for a rank given their live metrics?
  * Used by the commission engine so an under-qualified member (e.g. 0 self
  * sales but labelled Advisor) never absorbs a commission slice.
@@ -114,8 +128,7 @@ function isRankQualified(rankName, metrics) {
   if (!rule) return false;
   if (rule.assignedOnly) return true;
   return (
-    (metrics.selfSalesCount || 0) >= rule.minSelfSales &&
-    (metrics.teamSalesCount || 0) >= rule.minTeamSales &&
+    qualifiesOnSales(rule, metrics.selfSalesCount, metrics.teamSalesCount) &&
     (metrics.activeLegsCount || 0) >= rule.minLegs &&
     (metrics.salesDirectorCount || 0) >= (rule.minSalesDirectors || 0)
   );
@@ -209,8 +222,7 @@ async function evaluateAndUpgradeRank(employeeId) {
   let candidate = null;
   for (const rule of RANK_RULES) {
     if (rule.assignedOnly) continue;
-    if (metrics.selfSalesCount < rule.minSelfSales) continue;
-    if (metrics.teamSalesCount < rule.minTeamSales) continue;
+    if (!qualifiesOnSales(rule, metrics.selfSalesCount, metrics.teamSalesCount)) continue;
     if (metrics.activeLegsCount < rule.minLegs) continue;
     if ((rule.minSalesDirectors || 0) > salesDirectorCount) continue;
     if (rule.timeLimitDays !== null && daysSinceJoining > rule.timeLimitDays) continue;
@@ -347,6 +359,7 @@ module.exports = {
   RANK_RULES,
   ENTRY_RANK,
   SALES_DIRECTOR_RANKS,
+  qualifiesOnSales,
   isRankQualified,
   countSeniorSalesDirectors,
   calculateEmployeeSalesMetrics,
