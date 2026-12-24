@@ -23,7 +23,7 @@ import {
 export function LeadsInquiriesPage() {
   const [searchTerm, setSearchTerm] = useState('')
   const [statusFilter, setStatusFilter] = useState('ALL')
-  const [isLoading, setIsLoading] = useState(false)
+  const [isLoading, setIsLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [inquiries, setInquiries] = useState<any[]>([])
   const [selectedInquiry, setSelectedInquiry] = useState<any | null>(null)

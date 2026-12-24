@@ -331,6 +331,28 @@ async function getMLMTree(rootEmployeeId = null) {
     }
 
     const rule = RANK_RULES.find(r => r.rank === emp.currentRank) || RANK_RULES[RANK_RULES.length - 1];
+    const salesDirectorCount = childNodes.reduce(
+      (sum, c) => sum + (SALES_DIRECTOR_RANKS.includes(c.currentRank) ? 1 : 0) + (c.salesDirectorCount || 0),
+      0
+    );
+    const qualified = isRankQualified(emp.currentRank, {
+      selfSalesCount: emp.selfSalesCount || 0,
+      teamSalesCount: emp.teamSalesCount || 0,
+      activeLegsCount: emp.activeLegsCount || 0,
+      salesDirectorCount
+    });
+    const isCore = emp.currentRank === 'Core Member';
+    const effectiveRate = !qualified ? 0 : (isCore ? 20 : rule.commissionPercent);
+    const turnoverRate = qualified && isCore ? (rule.turnoverPercent ?? rule.commissionPercent) : 0;
+    const nextRule = RANK_RULES.find((r) => r.rankOrder === rule.rankOrder + 1) || null;
+    const nextRank = nextRule
+      ? {
+          rank: nextRule.rank,
+          requiredPlots: nextRule.minTeamSales || nextRule.minSelfSales,
+          requiredSalesDirectors: nextRule.minSalesDirectors || 0,
+          timeLimitDays: nextRule.timeLimitDays
+        }
+      : null;
 
     return {
       id: emp._id.toString(),
@@ -341,6 +363,11 @@ async function getMLMTree(rootEmployeeId = null) {
       avatar: emp.userId ? emp.userId.avatar : '',
       currentRank: emp.currentRank,
       commissionPercent: rule.commissionPercent,
+      effectiveRate,
+      turnoverRate,
+      qualified,
+      salesDirectorCount,
+      nextRank,
       selfSalesCount: emp.selfSalesCount,
       teamSalesCount: emp.teamSalesCount,
       activeLegsCount: emp.activeLegsCount,

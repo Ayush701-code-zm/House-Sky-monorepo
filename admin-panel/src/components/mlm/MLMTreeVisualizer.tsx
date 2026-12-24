@@ -72,8 +72,12 @@ const TreeNodeCard: React.FC<{ node: MLMTreeNode; level: number; query: string }
             <Award className="w-3 h-3 inline mr-1" />
             {node.currentRank}
           </span>
-          <span className="text-xs font-extrabold text-[#0B4F3C] shrink-0">
-            {node.commissionPercent}% Comm
+          <span className={`text-xs font-extrabold shrink-0 ${node.qualified === false ? 'text-amber-700' : 'text-[#0B4F3C]'}`}>
+            {node.qualified === false
+              ? '0% (Needs 1 sale)'
+              : node.turnoverRate && node.turnoverRate > 0
+                ? `${node.effectiveRate ?? 20}% + ${node.turnoverRate}% Royalty`
+                : `${node.effectiveRate ?? node.commissionPercent}% Comm`}
           </span>
         </div>
 
@@ -90,6 +94,20 @@ const TreeNodeCard: React.FC<{ node: MLMTreeNode; level: number; query: string }
             <p className="text-[#171A18]/70 font-semibold text-[9px]">Active Legs</p>
             <p className="font-bold text-[#0B4F3C] text-xs mt-0.5">{node.activeLegsCount}</p>
           </div>
+        </div>
+
+        <div className="pt-2 border-t border-[#0B4F3C]/10 flex items-center justify-between gap-2 text-[9.5px] text-[#171A18]/75">
+          {node.qualified === false ? (
+            <span className="font-semibold text-amber-700">Unqualified · Sell 1 plot to activate</span>
+          ) : node.nextRank ? (
+            <span className="truncate">
+              Next: <strong className="text-[#0B4F3C]">{node.nextRank.rank}</strong> ({node.nextRank.requiredPlots} plots
+              {node.nextRank.requiredSalesDirectors > 0 ? ` + ${node.nextRank.requiredSalesDirectors} SD` : ''}
+              {node.nextRank.timeLimitDays ? ` / ${node.nextRank.timeLimitDays}d` : ''})
+            </span>
+          ) : (
+            <span className="font-semibold text-[#8C6A2F]">Top Rank · {node.salesDirectorCount ?? 0} SD in team</span>
+          )}
         </div>
       </div>
 

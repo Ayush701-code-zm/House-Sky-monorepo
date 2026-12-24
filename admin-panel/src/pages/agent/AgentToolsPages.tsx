@@ -90,22 +90,41 @@ export const YearlyPlanPage: React.FC = () => {
 export const MyCommissionPage: React.FC = () => {
   const { employee } = useAuth();
   const [rows, setRows] = useState<any[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
+  const employeeId = employee?.id || (employee as any)?._id;
+
   useEffect(() => {
-    api.get('/commissions', { params: { employeeId: employee?.id } }).then((res) => setRows(Array.isArray(res.data) ? res.data : []));
-  }, [employee?.id]);
+    if (!employeeId) {
+      setLoading(false);
+      return;
+    }
+    let active = true;
+    setLoading(true);
+    setError('');
+    api.get('/commissions', { params: { employeeId } })
+      .then((res) => { if (active) setRows(Array.isArray(res.data) ? res.data : []); })
+      .catch((err) => { if (active) setError(err?.response?.data?.message || 'Could not load commission entries.'); })
+      .finally(() => { if (active) setLoading(false); });
+    return () => { active = false; };
+  }, [employeeId]);
+
   const total = rows
     .filter((row) => row.status !== 'CANCELLED')
     .reduce((sum, row) => sum + (Number(row.commissionAmount) || 0), 0);
   return (
     <PageFrame title="Commission">
-      <p className="font-bold">Your entries: {rupee(total)}</p>
+      <p className="font-bold">Your entries: {loading ? 'Loading…' : rupee(total)}</p>
+      {error && <p className="text-sm text-red-700">{error}</p>}
       <ul className="space-y-2">
         {rows.map((row) => (
           <li key={row._id} className={`${panelItemClass} p-3 text-sm`}>
             {rupee(row.commissionAmount)} · {row.status} · plot {row.plotId?.plotNo || '—'}
           </li>
         ))}
-        {rows.length === 0 && <li className="text-sm text-[#171A18]/60">No commission entries yet. They appear after a plot is marked sold.</li>}
+        {!loading && !error && rows.length === 0 && (
+          <li className="text-sm text-[#171A18]/60">No commission entries yet. They appear after a plot is marked sold.</li>
+        )}
       </ul>
     </PageFrame>
   );

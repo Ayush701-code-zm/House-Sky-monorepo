@@ -76,6 +76,16 @@ export interface MLMTreeNode {
   avatar?: string;
   currentRank: string;
   commissionPercent: number;
+  effectiveRate?: number;
+  turnoverRate?: number;
+  qualified?: boolean;
+  salesDirectorCount?: number;
+  nextRank?: {
+    rank: string;
+    requiredPlots: number;
+    requiredSalesDirectors: number;
+    timeLimitDays: number | null;
+  } | null;
   selfSalesCount: number;
   teamSalesCount: number;
   activeLegsCount: number;

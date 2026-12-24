@@ -33,12 +33,19 @@ const TILES = [
 
 export const AgentHomePage: React.FC = () => {
   const [home, setHome] = useState<any>(null);
+  const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
 
   useEffect(() => {
-    api.get('/agent/home').then((res) => setHome(res.data)).catch((err) => {
-      setError(err?.response?.data?.message || 'Could not open your dashboard.');
-    });
+    let active = true;
+    setLoading(true);
+    api.get('/agent/home')
+      .then((res) => { if (active) setHome(res.data); })
+      .catch((err) => {
+        if (active) setError(err?.response?.data?.message || 'Could not open your dashboard.');
+      })
+      .finally(() => { if (active) setLoading(false); });
+    return () => { active = false; };
   }, []);
 
   const today = new Date().toLocaleDateString('en-IN', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
@@ -48,7 +55,7 @@ export const AgentHomePage: React.FC = () => {
       <div className="rounded-2xl bg-[#0B4F3C] text-white px-5 py-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
         <div>
           <p className="text-[11px] uppercase tracking-widest text-[#C6A15B] font-bold">Welcome</p>
-          <h2 className="font-serif text-2xl font-bold">{home?.fullName || 'Agent'}</h2>
+          <h2 className="font-serif text-2xl font-bold">{home?.fullName || (loading ? 'Loading…' : 'Agent')}</h2>
           <p className="text-xs text-white/75 mt-1">{today}</p>
         </div>
         {home?.companyPhone && (
